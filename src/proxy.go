@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -684,7 +685,22 @@ func (ps *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 		}
 		r.Body.Close()
 	}
-	modelID, err := extractModel(bodyBytes)
+	var modelID, boundary string
+	if r.URL.Path == "/v1/audio/transcriptions" || r.URL.Path == "/audio/transcriptions" {
+		mediaType, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if mediaType == "multipart/form-data" {
+			boundary = params["boundary"]
+			if boundary == "" {
+				writeJSONError(w, http.StatusBadRequest, "missing multipart boundary")
+				return
+			}
+		}
+	}
+	if boundary != "" {
+		modelID, err = extractMultipartModel(bodyBytes, boundary)
+	} else {
+		modelID, err = extractModel(bodyBytes)
+	}
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("could not determine model: %v", err))
 		return
@@ -693,6 +709,22 @@ func (ps *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		ps.nodeError(w, modelID)
 		return
+	}
+	if boundary != "" {
+		if stripped == "" {
+			writeJSONError(w, http.StatusBadRequest, "missing model name after node prefix")
+			return
+		}
+		if stripped != modelID {
+			var contentType string
+			bodyBytes, contentType, err = rewriteMultipartModel(bodyBytes, boundary, stripped)
+			if err != nil {
+				writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("could not rewrite multipart body: %v", err))
+				return
+			}
+			r.Header.Set("Content-Type", contentType)
+		}
+		stripped = "" // The multipart body is ready to forward without a JSON rewrite.
 	}
 	ps.ups.Forward(w, r, up, bodyBytes, stripped)
 }
