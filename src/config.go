@@ -1,0 +1,291 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// ── Config types ─────────────────────────────
+
+// Config is the whole llama-trunk configuration. A config holds one or more
+// topologies; a process selects one with the TOPOLOGY environment variable.
+// (One config may be shared across machines, each picking its topology, or
+// each machine may keep its own config — either works.) The router is a thin
+// front: it owns the public surface (TLS, single token, CORS, chat UI) and
+// routes inference to the nodes of the active topology. It holds no model
+// lifecycle.
+type Config struct {
+	Server ServerConfig `yaml:"server"`
+	UI     UIConfig     `yaml:"ui"`
+
+	// Topologies maps a topology name to its config. Exactly one topology is
+	// active per process, chosen by $TOPOLOGY (default "main").
+	Topologies map[string]Topology `yaml:"topologies"`
+
+	// Description states precisely what this deployment is; reported by
+	// GET /trunk/v1/status.
+	Description string `yaml:"description"`
+
+	// Resolved at load: the active topology name, its optional home backend
+	// and its chained nodes.
+	Topology string           `yaml:"-"`
+	Default  *UpstreamConfig  `yaml:"-"`
+	Nodes    []UpstreamConfig `yaml:"-"`
+}
+
+// Topology is one machine's network shape. Default is the optional home
+// backend; its models are served bare (no prefix). Nodes are the chained
+// upstreams; their models are namespaced "<name>/<model>".
+type Topology struct {
+	Default *UpstreamConfig  `yaml:"default"`
+	Nodes   []UpstreamConfig `yaml:"nodes"`
+}
+
+type ServerConfig struct {
+	TLSCert string `yaml:"tls_cert"`
+	TLSKey  string `yaml:"tls_key"`
+
+	Host string `yaml:"host"`
+	Port int    `yaml:"port"`
+
+	// APIKey is the single client token gating every endpoint but /health
+	// and the UI. Clients send it as "Authorization: Bearer <key>" or
+	// "X-Api-Key: <key>". Empty means no authentication.
+	APIKey string `yaml:"api_key"`
+
+	CORSAllowOrigins     []string `yaml:"cors_allow_origins"`
+	CORSAllowCredentials bool     `yaml:"cors_allow_credentials"`
+	CORSPreflightMaxAge  int      `yaml:"cors_preflight_max_age"`
+
+	// ForwardPaths overrides the built-in list of inference paths the
+	// router forwards. Empty uses defaultForwardPaths.
+	ForwardPaths []string `yaml:"forward_paths"`
+}
+
+type UIConfig struct {
+	// Enabled toggles the chat UI. Unset means true.
+	Enabled *bool  `yaml:"enabled"`
+	HTML    string `yaml:"html"`
+	Assets  string `yaml:"assets"`
+}
+
+func (u UIConfig) enabled() bool {
+	return u.Enabled == nil || *u.Enabled
+}
+
+// UpstreamConfig is one node: the home backend (`default`) or a chained
+// upstream. Name becomes the model prefix ("<name>/<model id>").
+type UpstreamConfig struct {
+	Name   string `yaml:"name"`
+	URL    string `yaml:"url"`
+	APIKey string `yaml:"api_key"`
+
+	// Exec is the executable (a binary or script) that runs this node. The
+	// router spawns it at start, relays its stdout/stderr to the log, and
+	// kills the whole process tree on shutdown. Optional: a node without Exec
+	// is a remote server reached by URL only. Given as a string it runs via
+	// `sh -c` (the shell parses arguments); as a list it is exec'd directly.
+	Exec ExecSpec `yaml:"exec"`
+
+	// Retries is how often an `exec` process is restarted after it exits
+	// (crash), with a short delay between attempts. 0 (default) means one
+	// run: an exit is logged and left alone. Shutdown stops the loop.
+	Retries int `yaml:"retries"`
+
+	// CAFile is a PEM bundle of extra trusted roots for this node's HTTPS
+	// certificate (a private CA). System roots stay trusted. Ignored when
+	// Insecure is set.
+	CAFile string `yaml:"ca_file"`
+	// CacheSeconds is how long a fetched catalog is reused (default 5).
+	CacheSeconds int `yaml:"cache_seconds"`
+	// TimeoutSeconds caps one catalog fetch (default 5).
+	TimeoutSeconds int `yaml:"timeout_seconds"`
+	// Insecure skips TLS certificate verification, for LAN nodes with
+	// self-signed certs.
+	Insecure bool `yaml:"insecure"`
+}
+
+// ExecSpec is a node's executable, given either as a command string (run via
+// `sh -c`, so the shell parses arguments) or as an argv list (exec'd directly,
+// no shell). Shell records which form was used; Args holds the words.
+type ExecSpec struct {
+	Args  []string
+	Shell bool
+}
+
+func (e *ExecSpec) UnmarshalYAML(n *yaml.Node) error {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		e.Shell = true
+		e.Args = []string{n.Value}
+		return nil
+	case yaml.SequenceNode:
+		e.Shell = false
+		return n.Decode(&e.Args)
+	default:
+		return fmt.Errorf("exec must be a string or a list of strings")
+	}
+}
+
+// set reports whether an executable is configured.
+func (e ExecSpec) set() bool { return len(e.Args) > 0 }
+
+// ── Loading ──────────────────────────────────
+
+const defaultCORSPreflightMaxAge = 600
+const defaultTopology = "main"
+
+// LoadConfig reads, expands secrets into, defaults, resolves the active
+// topology and validates a config.
+func LoadConfig(path string) (*Config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var cfg Config
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	cfg.applyDefaults()
+	if err := cfg.resolveTopology(); err != nil {
+		return nil, err
+	}
+	// Secrets come from the environment, not the file.
+	cfg.Server.APIKey = expandSecret(cfg.Server.APIKey)
+	if cfg.Default != nil {
+		cfg.Default.APIKey = expandSecret(cfg.Default.APIKey)
+	}
+	for i := range cfg.Nodes {
+		cfg.Nodes[i].APIKey = expandSecret(cfg.Nodes[i].APIKey)
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	return &cfg, nil
+}
+
+func (c *Config) applyDefaults() {
+	if c.Server.Host == "" {
+		c.Server.Host = "0.0.0.0"
+	}
+	if c.Server.CORSPreflightMaxAge == 0 {
+		c.Server.CORSPreflightMaxAge = defaultCORSPreflightMaxAge
+	}
+}
+
+// resolveTopology picks the active topology from $TOPOLOGY (default "main"),
+// falling back to the only topology when there is exactly one.
+func (c *Config) resolveTopology() error {
+	name := os.Getenv("TOPOLOGY")
+	if name == "" {
+		name = defaultTopology
+	}
+	if t, ok := c.Topologies[name]; ok {
+		c.Topology = name
+		c.Default = t.Default
+		c.Nodes = t.Nodes
+		return nil
+	}
+	if len(c.Topologies) == 1 {
+		for k, t := range c.Topologies {
+			c.Topology = k
+			c.Default = t.Default
+			c.Nodes = t.Nodes
+			return nil
+		}
+	}
+	names := make([]string, 0, len(c.Topologies))
+	for k := range c.Topologies {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	return fmt.Errorf("topology %q not found; available: %s (set $TOPOLOGY)", name, strings.Join(names, ", "))
+}
+
+// expandSecret resolves a leading "$VAR" (or "${VAR}") against the
+// environment; any other value is returned unchanged.
+func expandSecret(v string) string {
+	if strings.HasPrefix(v, "$") {
+		return os.ExpandEnv(v)
+	}
+	return v
+}
+
+// ── Validation ───────────────────────────────
+
+// Validate checks the config for logical errors and returns the first
+// issue found.
+func (c *Config) Validate() error {
+	if (c.Server.TLSCert == "") != (c.Server.TLSKey == "") {
+		return fmt.Errorf("server.tls_cert and server.tls_key must be set together")
+	}
+	if c.Server.Port < 1 || c.Server.Port > 65535 {
+		return fmt.Errorf("server.port %d out of range", c.Server.Port)
+	}
+	for _, p := range c.Server.ForwardPaths {
+		if !strings.HasPrefix(p, "/") {
+			return fmt.Errorf("forward_paths entry %q must start with \"/\"", p)
+		}
+	}
+	if c.Default == nil && len(c.Nodes) == 0 {
+		return fmt.Errorf("topology %q has no default backend and no nodes", c.Topology)
+	}
+	if c.Default != nil {
+		if err := validateDefault(c.Default); err != nil {
+			return fmt.Errorf("topology %q default: %w", c.Topology, err)
+		}
+	}
+	seen := make(map[string]bool, len(c.Nodes))
+	for i := range c.Nodes {
+		if err := validateNode(&c.Nodes[i], fmt.Sprintf("topology %q nodes[%d]", c.Topology, i)); err != nil {
+			return err
+		}
+		if seen[c.Nodes[i].Name] {
+			return fmt.Errorf("duplicate node name: %s", c.Nodes[i].Name)
+		}
+		seen[c.Nodes[i].Name] = true
+	}
+	return nil
+}
+
+// validateDefault checks the optional home backend. Its name is optional;
+// models are served bare, so the name only labels.
+func validateDefault(u *UpstreamConfig) error {
+	if u.URL == "" {
+		return fmt.Errorf("needs a url")
+	}
+	if !strings.HasPrefix(u.URL, "http://") && !strings.HasPrefix(u.URL, "https://") {
+		return fmt.Errorf("url must start with http:// or https://")
+	}
+	if u.CAFile != "" {
+		if _, err := loadCARoots(u.CAFile); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateNode(u *UpstreamConfig, where string) error {
+	if u.Name == "" {
+		return fmt.Errorf("%s needs a name", where)
+	}
+	if strings.Contains(u.Name, "/") {
+		return fmt.Errorf("node name %q must not contain \"/\"", u.Name)
+	}
+	if u.URL == "" {
+		return fmt.Errorf("node %s needs a url", u.Name)
+	}
+	if !strings.HasPrefix(u.URL, "http://") && !strings.HasPrefix(u.URL, "https://") {
+		return fmt.Errorf("node %s url must start with http:// or https://", u.Name)
+	}
+	if u.CAFile != "" {
+		if _, err := loadCARoots(u.CAFile); err != nil {
+			return fmt.Errorf("node %s: %w", u.Name, err)
+		}
+	}
+	return nil
+}

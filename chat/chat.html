@@ -1,0 +1,1756 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232563eb'/%3E%3Cpath d='M6 3h4v3H6zM2 10.5h4v3H2zM10 10.5h4v3h-4zM8 6v2.5M4 10.5V8.5h8v2' stroke='white' stroke-width='1.3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+  <title>Místní chat</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg:#ffffff; --sidebar:#f9f9f9; --surface:#ffffff; --soft:#f4f4f5;
+      --text:#0d0d0d; --muted:#8e8e8e; --accent:#2563eb;
+      --border:#e5e5e5; --border-soft:#ececec;
+      --danger:#b42318; --ok:#177245; --warn:#9a5b00;
+      --code-bg:#0d1117; --code-text:#e6edf3;
+      --prefill:#2563eb; --gen:#177245;
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--text); background:var(--bg); -webkit-font-smoothing:antialiased; }
+    button,select,textarea,input { font:inherit; color:inherit; }
+    button { cursor:pointer; padding:.45rem .7rem; background:transparent; border:1px solid transparent; border-radius:8px; color:var(--text); }
+    button:hover:not(:disabled) { background:var(--soft); }
+    button:disabled { opacity:.35; cursor:default; }
+    button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .app { display:grid; grid-template-columns:260px 1fr; grid-template-rows:minmax(0,1fr); height:100vh; }
+    #expandSidebar { display:none; }
+    body.sidebar-hidden aside { width:52px; padding:.5rem .4rem; gap:.4rem; overflow:hidden; }
+    body.sidebar-hidden .sidebar-header { flex-direction:column; align-items:center; gap:.35rem; }
+    body.sidebar-hidden #collapseSidebar { order:-1; }
+    body.sidebar-hidden .sidebar-header strong, body.sidebar-hidden .chat-list,
+    body.sidebar-hidden #newChatWide2 span, body.sidebar-hidden #clearChats,
+    body.sidebar-hidden .settings-btn span { display:none; }
+    .settings-btn { display:flex; align-items:center; gap:.45rem; justify-content:flex-start; }
+    body.sidebar-hidden .sidebar-new { justify-content:center; padding:.45rem; }
+    body.sidebar-hidden .sidebar-footer { flex-direction:column; align-items:stretch; }
+    body.sidebar-hidden .app { grid-template-columns:52px 1fr; }
+    aside { display:flex; flex-direction:column; gap:.75rem; background:var(--sidebar); padding:.75rem; overflow:auto; min-height:0; }
+    .sidebar-header { display:flex; align-items:center; justify-content:space-between; padding:.25rem .35rem; }
+    .ico-expand { display:none; }
+    body.sidebar-hidden .ico-collapse { display:none; }
+    body.sidebar-hidden .ico-expand { display:inline-flex; }
+    .sidebar-header strong { font-size:.95rem; font-weight:600; }
+    #newChatWide { width:100%; justify-content:flex-start; text-align:left; border-color:var(--border); background:var(--surface); }
+    .sidebar-new { display:flex; align-items:center; gap:.5rem; width:100%; justify-content:flex-start; text-align:left; border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:.45rem .6rem; font-size:.9rem; }
+    .sidebar-new:hover { background:var(--soft); }
+    .chat-section { color:var(--muted); font-size:.72rem; font-weight:600; padding:.6rem .35rem .2rem; }
+    .chat-item button:first-child svg { flex-shrink:0; opacity:.7; }
+    .chat-list { display:flex; flex-direction:column; gap:.125rem; flex:1; overflow:auto; }
+    .chat-item { display:flex; align-items:center; border-radius:8px; }
+    .chat-item button:first-child { flex:1; min-width:0; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:transparent; border-color:transparent; color:var(--text); }
+    .chat-item:hover button:first-child { background:#ebebeb; }
+    .chat-item.active button:first-child { background:#e0e0e0; }
+    .chat-item button:last-child { color:var(--muted); padding:.2rem .4rem; opacity:0; }
+    .chat-item:hover button:last-child { opacity:1; }
+    .stream-dot { width:.5rem; height:.5rem; border-radius:999px; background:var(--warn); margin:0 .35rem; flex-shrink:0; animation:streamPulse 1.2s infinite; }
+    @keyframes streamPulse { 50% { opacity:.3; } }
+    .sidebar-footer { padding-top:.5rem; margin-top:auto; }
+    #clearChats { width:100%; color:var(--muted); }
+    main { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; background:var(--bg); grid-column:2; }
+    .topbar { display:flex; align-items:center; gap:.35rem; padding:.5rem .75rem; border-bottom:1px solid var(--border-soft); background:var(--bg); }
+    .status { color:var(--muted); font-size:.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .grow { flex:1; }
+    .chat-scroll { flex:1; min-height:0; overflow:auto; }
+    .messages { width:min(1080px,100%); margin:0 auto; padding:2rem 1rem 1rem; display:flex; flex-direction:column; gap:1.25rem; }
+    .empty { text-align:center; margin-top:22vh; color:var(--muted); }
+    .empty h2 { margin:0 0 .5rem; font-size:1.75rem; font-weight:600; color:var(--text); }
+    .empty p { margin:0; }
+    .message { display:flex; flex-direction:column; gap:.2rem; max-width:100%; }
+    .message .role { color:var(--muted); font-size:.72rem; font-weight:600; letter-spacing:.02em; }
+    .bubble { padding:0; overflow-wrap:anywhere; }
+    .message.user { align-self:flex-end; max-width:min(620px,88%); }
+    .message.user .role { text-align:right; }
+    .message.user .bubble { padding:.65rem .9rem; background:var(--soft); border-radius:18px; border-bottom-right-radius:6px; }
+    .message.assistant { align-self:flex-start; width:100%; }
+    .message.error .bubble { color:var(--danger); }
+    .retry-btn { align-self:flex-start; margin-top:.2rem; padding:.25rem .6rem; border:1px solid var(--border); border-radius:8px; color:var(--muted); font-size:.78rem; }
+    .retry-btn:hover { background:var(--soft); }
+    .thinking { margin:.3rem 0; border:1px solid var(--border-soft); border-radius:10px; background:var(--sidebar); width:fit-content; max-width:min(560px,92%); }
+    .thinking summary { cursor:pointer; padding:.35rem .7rem; color:var(--muted); font-size:.8rem; }
+    .thinking pre { margin:0; padding:.5rem .75rem; max-width:100%; max-height:14rem; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--muted); font-size:.82rem; border-top:1px solid var(--border-soft); }
+    .message-stats { color:var(--muted); font-size:.72rem; margin-top:.15rem; }
+    .message.user .message-stats { text-align:right; }
+    .markdown { white-space:normal; }
+    .markdown p { margin:.35rem 0; }
+    .markdown h1,.markdown h2,.markdown h3,.markdown h4,.markdown h5,.markdown h6 { margin:.8rem 0 .35rem; line-height:1.3; }
+    .markdown ul,.markdown ol { margin:.35rem 0; padding-left:1.25rem; }
+    .markdown a { color:var(--accent); text-decoration:none; }
+    .markdown a:hover { text-decoration:underline; }
+    .markdown pre { position:relative; margin:.65rem 0; padding:.85rem .9rem; overflow:auto; background:var(--code-bg); color:var(--code-text); border-radius:10px; }
+    .markdown code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.88em; }
+    .markdown :not(pre)>code { padding:.12rem .3rem; background:var(--soft); border-radius:5px; }
+    .copy-code { position:sticky; top:0; float:right; padding:.15rem .5rem; background:rgba(255,255,255,.12); color:var(--code-text); border:none; font-size:.72rem; }
+    .copy-code:hover { background:rgba(255,255,255,.2); }
+    .attachment-image { display:block; max-width:min(420px,100%); max-height:320px; border-radius:12px; margin:.5rem 0; }
+    .pdf-attachment { margin:.5rem 0; border:1px solid var(--border); border-radius:10px; background:var(--surface); }
+    .pdf-attachment summary { cursor:pointer; padding:.5rem .7rem; color:var(--muted); }
+    .pdf-attachment pre { margin:0; padding:.6rem .75rem; max-height:16rem; overflow:auto; white-space:pre-wrap; border-top:1px solid var(--border-soft); }
+    .composer-wrap { padding:.5rem 1rem .75rem; background:var(--bg); min-height:0; overflow-y:auto; flex-shrink:1; }
+    .composer-inner { width:min(1080px,100%); margin:0 auto; }
+    .attachments { display:flex; flex-wrap:wrap; gap:.35rem; padding-bottom:.5rem; }
+    .attachments:empty { display:none; }
+    .attachment-chip { display:flex; align-items:center; gap:.35rem; padding:.3rem .6rem; background:var(--surface); border:1px solid var(--border); border-radius:999px; font-size:.8rem; }
+    .attachment-chip button { padding:0 .25rem; border:none; color:var(--muted); }
+    .composer { display:flex; gap:.35rem; align-items:end; background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:.45rem; box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.06); }
+    .composer:focus-within { border-color:#d4d4d8; }
+    .composer textarea { flex:1; min-height:2.25rem; max-height:40vh; border:none; box-shadow:none; resize:none; background:transparent; padding:.35rem .5rem; }
+    .composer textarea:focus { outline:none; }
+    #attach,#stop { width:2.25rem; height:2.25rem; padding:0; border-radius:999px; color:var(--muted); }
+    #send { width:2.25rem; height:2.25rem; padding:0; border-radius:999px; background:var(--text); color:var(--bg); border-color:var(--text); }
+    #send:hover:not(:disabled) { background:#333; }
+    .bottombar { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; margin-top:.45rem; }
+    .model-picker { position:relative; }
+    .model-pick { max-width:260px; padding:.3rem .55rem; border:1px solid transparent; background:transparent; color:#3f3f46; border-radius:8px; font-size:.85rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .model-pick:hover { background:var(--soft); }
+    .model-pop { position:fixed; width:min(460px, 82vw); background:var(--surface); border:1px solid var(--border); border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,.12); padding:.45rem; z-index:40; }
+    #modelFilter { margin-bottom:.35rem; }
+    .model-tree { max-height:32vh; overflow:auto; }
+    .model-list-group { padding:.4rem .6rem .15rem; font-size:.72rem; font-weight:600; color:var(--muted); }
+    .model-list-item { padding:.35rem .6rem .35rem 1.1rem; cursor:pointer; font-size:.85rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .model-list-item.active, .model-list-item:hover { background:var(--soft); }
+    .think-select { width:auto; max-width:120px; padding:.3rem .4rem; border:1px solid transparent; background:transparent; color:#3f3f46; border-radius:8px; font-size:.8rem; }
+    .think-select:hover { background:var(--soft); }
+    .model-state { padding:.2rem .5rem; border-radius:999px; background:var(--soft); color:#52525b; font-size:.75rem; white-space:nowrap; }
+    .model-state.loaded { color:var(--ok); }
+    .model-state.loading { color:var(--warn); }
+    .model-state a { color:var(--accent); text-decoration:underline; }
+    .live-stats { color:#3f3f46; font-size:.75rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .live-stats:empty { display:none; }
+    .icon-button { padding:.35rem .55rem; line-height:1; color:var(--muted); }
+    .icon-button svg, .chat-item button svg { display:block; }
+    .hint { color:var(--muted); font-size:.75rem; margin-top:.35rem; text-align:center; }
+    .chat-area { display:flex; flex:1; min-height:0; }
+    .chat-col { flex:1; min-width:0; display:flex; flex-direction:column; min-height:0; }
+    .side-chart { width:170px; flex-shrink:0; display:flex; flex-direction:column; gap:.3rem; padding:.6rem .5rem; min-height:0; }
+    .side-chart.left { border-right:1px solid var(--border-soft); }
+    .side-chart.right { border-left:1px solid var(--border-soft); }
+    body.no-charts .side-chart { display:none; }
+    .side-head { display:flex; align-items:center; gap:.35rem; color:var(--muted); font-size:.75rem; }
+    .side-head .dot { width:.6rem; height:.6rem; border-radius:3px; background:#52525b; }
+    .side-hover { margin-left:auto; color:var(--muted); font-size:.7rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .side-body { display:flex; flex:1; min-height:0; }
+    .side-body canvas { flex:1; min-width:0; cursor:crosshair; }
+    .stats-strip { display:flex; align-items:center; gap:.5rem; padding:.15rem 1rem .3rem; color:var(--muted); font-size:.75rem; }
+    .topo-panel { display:none; width:min(1080px,100%); margin:.4rem auto 0; border:1px solid var(--border); border-radius:12px; background:var(--surface); padding:.6rem .9rem; font-size:.8rem; }
+    .topo-panel.open { display:block; }
+    .topo-panel ul { margin:.1rem 0; padding-left:0; list-style:none; }
+    .topo-panel ul ul { margin-left:.45rem; }
+    .topo-panel li { position:relative; padding:.12rem 0 .12rem 1.05rem; }
+    .topo-panel li::before { content:""; position:absolute; left:.2rem; top:-.15rem; height:calc(100% + .3rem); border-left:1px solid var(--border); }
+    .topo-panel li:last-child::before { height:.95rem; }
+    .topo-panel li::after { content:""; position:absolute; left:.2rem; top:.85rem; width:.65rem; border-top:1px solid var(--border); }
+    .topo-panel > ul > li { padding-left:0; }
+    .topo-panel > ul > li::before, .topo-panel > ul > li::after { display:none; }
+    .topo-row { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; }
+    .topo-node { font-weight:600; display:inline-flex; align-items:center; gap:.3rem; }
+    .topo-node::before { content:""; width:.45rem; height:.45rem; border-radius:50%; flex-shrink:0; }
+    .topo-node.st-up::before { background:var(--ok); }
+    .topo-node.st-down::before { background:var(--danger); }
+    .topo-node.st-untested::before { background:var(--warn); }
+    .topo-icon { color:var(--muted); flex-shrink:0; }
+    .topo-addr { color:var(--muted); font-weight:400; font-size:.72rem; }
+    .topo-models { display:flex; flex-wrap:wrap; gap:.25rem; margin:.2rem 0 .2rem 1.05rem; }
+    .topo-model { display:inline-flex; align-items:center; gap:.3rem; background:var(--soft); border:1px solid var(--border-soft); border-radius:999px; padding:.05rem .55rem; font-size:.72rem; }
+    .topo-model::before { content:""; width:.35rem; height:.35rem; border-radius:50%; background:var(--muted); }
+    .topo-model.loaded::before { background:var(--ok); }
+    .topo-error { color:var(--danger); font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-left:1.05rem; }
+    .topo-mem { color:var(--muted); font-size:.72rem; }
+    .topo-empty { color:var(--muted); font-size:.72rem; margin:.1rem 0 .1rem 1.05rem; }
+    .topo-empty.topo-down { color:var(--danger); }
+    .legend { display:inline-flex; align-items:center; gap:.3rem; }
+    .legend i { width:.7rem; height:.7rem; border-radius:3px; display:inline-block; }
+    .settings-panel { position:fixed; top:0; right:0; bottom:0; width:min(380px,100%); background:var(--surface); border-left:1px solid var(--border); box-shadow:-12px 0 32px rgba(0,0,0,.08); padding:1.25rem; overflow:auto; z-index:10; transform:translateX(105%); transition:transform .18s ease; }
+    .settings-panel.open { transform:none; }
+    .settings-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; }
+    .settings-header strong { font-size:1rem; }
+    label { display:block; color:var(--muted); font-size:.8rem; margin:.85rem 0 .3rem; }
+    input,select,textarea { width:100%; padding:.5rem .65rem; background:var(--surface); border:1px solid var(--border); border-radius:10px; }
+    textarea { resize:vertical; min-height:4.5rem; }
+    .remember { display:flex; gap:.45rem; align-items:center; margin:.45rem 0; color:var(--muted); font-size:.8rem; }
+    .remember input { width:auto; margin:0; }
+    .row { display:flex; gap:.5rem; }
+    .row>* { min-width:0; }
+    #testConnection,#exportChat { border-color:var(--border); background:var(--surface); }
+    .logs-drawer { display:flex; flex-direction:column; flex-shrink:0; height:0; overflow:hidden; background:var(--code-bg); color:var(--code-text); color-scheme:dark; transition:height .18s ease; }
+    .logs-drawer.open { height:min(42vh,360px); border-top:1px solid rgba(255,255,255,.15); }
+    .logs-head { display:flex; align-items:center; gap:.5rem; padding:.4rem .75rem; border-bottom:1px solid rgba(255,255,255,.12); font-size:.8rem; }
+    .logs-head strong { font-weight:600; }
+    .logs-head select { width:auto; max-width:260px; padding:.2rem .4rem; background:#161b22; border:1px solid rgba(255,255,255,.25); color:#e6edf3; border-radius:6px; }
+    .logs-head button { color:var(--code-text); padding:.2rem .5rem; }
+    .logs-head button:hover { background:rgba(255,255,255,.12); }
+    .logs-head label { margin:0; color:var(--code-text); display:flex; gap:.3rem; align-items:center; font-size:.78rem; }
+    .logs-head input { width:auto; }
+    #logLines { flex:1; margin:0; padding:.5rem .75rem; overflow:auto; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+    @media (max-width:900px) {
+      .side-chart { display:none; }
+    }
+    @media (max-width:760px) {
+      .app { grid-template-columns:1fr; }
+      main { grid-column:1; }
+      #expandSidebar { display:inline-flex !important; }
+      aside { position:fixed; top:0; bottom:0; left:0; width:260px; z-index:20; transform:translateX(-105%); transition:transform .18s ease; box-shadow:12px 0 32px rgba(0,0,0,.08); }
+      aside.open { transform:none; }
+      body.sidebar-hidden aside { width:260px; }
+      .messages { padding:1.25rem .75rem .75rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <strong data-i18n="appTitle">Místní chat</strong>
+        <span class="grow"></span>
+        <button id="chatSearchToggle" class="icon-button" title="Hledat chaty"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M10.2 10.2 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+        <button id="collapseSidebar" class="icon-button" title="Sbalit panel"><span class="ico-collapse"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M6 2.5v11" stroke="currentColor" stroke-width="1.4"/></svg></span><span class="ico-expand"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M6 2.5v11" stroke="currentColor" stroke-width="1.4"/><rect x="2.6" y="3.6" width="2.4" height="8.8" rx="1" fill="currentColor" opacity=".45"/></svg></span></button>
+      </div>
+      <input id="chatSearch" type="text" placeholder="Hledat…" autocomplete="off" spellcheck="false" hidden>
+      <button id="newChatWide2" class="sidebar-new" title="Nový chat"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2.5l2 2L6 12 3 12.5 3.5 9.5z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><path d="M8.5 14h5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span data-i18n="newChat">Nový chat</span></button>
+      <div id="chatList" class="chat-list"></div>
+      <div class="sidebar-footer">
+        <button id="clearChats" class="grow" data-i18n="deleteAll">Smazat vše</button>
+        <button id="settingsButton" class="icon-button settings-btn" title="Nastavení"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.6" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M8 1.6v2.2M8 12.2v2.2M1.6 8h2.2M12.2 8h2.2M3.6 3.6l1.6 1.6M10.8 10.8l1.6 1.6M12.4 3.6l-1.6 1.6M5.2 10.8l-1.6 1.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span data-i18n="settings">Nastavení</span></button>
+      </div>
+    </aside>
+    <main>
+      <div class="chat-area">
+        <div class="side-chart left">
+          <div class="side-head"><span class="dot" style="background:var(--prefill)"></span><span data-i18n="legendPrefill">prefill</span><span id="prefillHover" class="side-hover"></span></div>
+          <div class="side-body"><canvas id="prefillCanvas"></canvas></div>
+        </div>
+        <div class="chat-col">
+          <div class="chat-scroll"><div id="messages" class="messages"></div></div>
+          <div class="composer-wrap">
+            <div class="composer-inner">
+              <div id="attachments" class="attachments"></div>
+              <form id="composer" class="composer">
+                <input id="fileInput" type="file" accept="image/*,application/pdf" multiple hidden>
+                <button id="attach" type="button" title="Připojit obrázek nebo PDF">＋</button>
+                <textarea id="input" placeholder="Napiš zprávu… Můžeš vložit obrázek ze schránky."></textarea>
+                <button id="send" type="submit" title="Odeslat">↑</button>
+                <button id="stop" type="button" title="Zastavit" disabled>■</button>
+              </form>
+              <div class="bottombar">
+                <button id="expandSidebar" class="icon-button" title="Rozbalit panel"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <div class="model-picker">
+                  <button id="modelPick" class="model-pick" title="Model">–</button>
+                  <div id="modelPop" class="model-pop" hidden>
+                    <input id="modelFilter" type="text" placeholder="Filtr…" autocomplete="off" spellcheck="false">
+                    <div id="modelTreePanel" class="model-tree"></div>
+                  </div>
+                </div>
+                <select id="model" hidden></select>
+                <button id="refreshModels" class="icon-button" title="Načíst modely">↻</button>
+                <span id="modelState" class="model-state">Model: neznámý</span>
+                <span class="grow"></span>
+                <span id="liveStats" class="live-stats"></span>
+                <select id="thinking" class="think-select" title="Přemýšlení">
+                  <option value="auto" data-i18n="thinkAuto">auto</option>
+                  <option value="off" data-i18n="thinkOff">vypnuto</option>
+                  <option value="low" data-i18n="thinkLow">nízko</option>
+                  <option value="medium" data-i18n="thinkMed">střed</option>
+                  <option value="high" data-i18n="thinkHigh">vysoko</option>
+                </select>
+                <button id="statsToggle" class="icon-button" title="Grafy"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 14V9.5M6.5 14V4.5M10.5 14V7.5M14 14V2.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+                <button id="logsToggle" class="icon-button" title="Logy modelu"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M4.5 6.5 7 8.5 4.5 10.5M8.5 10.5h3" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <button id="topoToggle" class="icon-button" title="Topologie"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="4" r="2" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="12" cy="4" r="2" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="12" r="2" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M5.6 5.5 6.9 10.1M10.4 5.5 9.1 10.1M6 4h4" stroke="currentColor" stroke-width="1.3" fill="none"/></svg></button>
+              </div>
+              <div id="topoPanel" class="topo-panel"></div>
+              <div class="hint" data-i18n="composerHint">Enter odešle, Shift+Enter nový řádek. PDF se čte v prohlížeči; sken bez textu nepodporuji.</div>
+            </div>
+          </div>
+        </div>
+        <div class="side-chart right">
+          <div class="side-head"><span class="dot" style="background:var(--gen)"></span><span data-i18n="legendGen">generace</span><span id="genHover" class="side-hover"></span></div>
+          <div class="side-body"><canvas id="genCanvas"></canvas></div>
+        </div>
+      </div>
+      <div class="stats-strip">
+        <span id="status" class="status grow"></span>
+        <span id="statsCount"></span>
+      </div>
+      <div id="logsDrawer" class="logs-drawer">
+        <div class="logs-head">
+          <strong data-i18n="logsTitle">Logy modelu</strong>
+          <select id="logModel" title="Model"></select>
+          <label><input id="logFollow" type="checkbox" checked> <span data-i18n="logFollow">sledovat</span></label>
+          <span class="grow"></span>
+          <button id="logClear" data-i18n="logClear">Vymazat</button>
+          <button id="logsClose" title="Zavřít (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg></button>
+        </div>
+        <pre id="logLines"></pre>
+      </div>
+    </main>
+  </div>
+  <div id="settingsPanel" class="settings-panel">
+    <div class="settings-header"><strong data-i18n="settings">Nastavení</strong><button id="closeSettings" class="icon-button" title="Zavřít (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg></button></div>
+    <label for="apiKey" data-i18n="apiKey">API klíč</label>
+    <input id="apiKey" type="password" autocomplete="off" placeholder="Vlož LOCAL_MODEL_GATEWAY_API_KEY">
+    <label class="remember"><input id="rememberKey" type="checkbox"> <span data-i18n="rememberKey">Pamatovat klíč v tomto prohlížeči</span></label>
+    <div class="hint" data-i18n="rememberHint">Bez příznaku zůstává klíč jen v paměti tohoto tabu.</div>
+    <label for="baseUrl" data-i18n="backendUrl">Adresa backendu</label>
+    <input id="baseUrl" type="url" autocomplete="off" placeholder="Výchozí: stejný origin">
+    <div class="hint" data-i18n="backendHint"> stačí OpenAI v1 kompatibilní server; prázdná hodnota znamená stejný origin.</div>
+    <div class="row" style="margin-top:.5rem"><button id="testConnection" class="grow" data-i18n="testConn">Otestovat připojení</button></div>
+    <div id="connectionState" class="hint"></div>
+    <label for="systemPrompt" data-i18n="systemPrompt">Systémová instrukce</label>
+    <textarea id="systemPrompt" placeholder="Nepovinné"></textarea>
+    <label for="temperature"><span data-i18n="temperature">Teplota</span>: <span id="temperatureValue">0.7</span></label>
+    <input id="temperature" type="range" min="0" max="2" step="0.1" value="0.7">
+    <label for="language" data-i18n="language">Jazyk</label>
+    <select id="language">
+      <option value="auto" data-i18n="langAuto">Auto</option>
+      <option value="cs" data-i18n="langCs">Čeština</option>
+      <option value="en" data-i18n="langEn">English</option>
+    </select>
+    <label for="thinkingSetting" data-i18n="thinkingSetting">Přemýšlení (thinking)</label>
+    <select id="thinkingSetting">
+      <option value="auto" data-i18n="thinkAutoLong">Automaticky (podle modelu)</option>
+      <option value="off" data-i18n="thinkOff">Vypnuto</option>
+      <option value="low" data-i18n="thinkLow">Nízká úroveň</option>
+      <option value="medium" data-i18n="thinkMed">Střední úroveň</option>
+      <option value="high" data-i18n="thinkHigh">Vysoká úroveň</option>
+    </select>
+    <div class="hint" data-i18n="thinkingHint">Úroveň si pamatuji pro každý model zvlášť; u Auto se nic neposílá.</div>
+    <label data-i18n="webTools">Web (veřejná API, bez účtů)</label>
+    <label class="remember"><input id="webSearch" type="checkbox"> <span data-i18n="webSearchLabel">vyhledávání (DuckDuckGo)</span></label>
+    <label class="remember"><input id="webNews" type="checkbox"> <span data-i18n="webNewsLabel">novinky (GDELT + Hacker News)</span></label>
+    <label class="remember"><input id="webWiki" type="checkbox"> <span data-i18n="webWikiLabel">encyklopedie (Wikipedia)</span></label>
+    <div class="hint" data-i18n="webHint">Model si může vyžádat vyhledání; provede ho prohlížeč přímo u veřejných API, bez přihlášení a bez cizích credits. Vyžaduje tool calling v šabloně modelu.</div>
+    <div class="row" style="margin-top:1rem"><button id="exportChat" class="grow" data-i18n="exportChat">Export chatu</button></div>
+  </div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const IMAGE_LIMIT = 1536 * 1024;
+    const PDF_LIMIT = 10 * 1024 * 1024;
+    const CHAT_DB_KEY = "local-model-gateway-chat-db-v1";
+    const SETTINGS_KEY = "local-model-gateway-chat-settings";
+    const SETTINGS_SEEN_KEY = "local-model-gateway-chat-settings-seen";
+    const SESSION_KEY = "local-model-gateway-chat-key";
+    const REMEMBERED_KEY = "local-model-gateway-chat-remembered-key";
+    const STATS_LIMIT = 300;
+
+    const I18N = {
+      cs: {
+        chats:"Chaty", sidebarToggle:"Sbalit / rozbalit panel chatů", newChat:"Nový chat", deleteAll:"Smazat vše", settings:"Nastavení",
+        apiKey:"API klíč", rememberKey:"Pamatovat klíč v tomto prohlížeči",
+        rememberHint:"Bez příznaku zůstává klíč jen v paměti tohoto tabu.",
+        backendUrl:"Adresa backendu", backendHint:" stačí OpenAI v1 kompatibilní server; prázdná hodnota znamená stejný origin.",
+        testConn:"Otestovat připojení", systemPrompt:"Systémová instrukce", temperature:"Teplota",
+        language:"Jazyk", langAuto:"Auto", langCs:"Čeština", langEn:"English",
+        thinkingSetting:"Přemýšlení (thinking)",
+        thinkAutoLong:"Automaticky (podle modelu)", thinkAuto:"auto",
+        thinkOff:"vypnuto", thinkLow:"nízko", thinkMed:"střed", thinkHigh:"vysoko",
+        thinkingHint:"Úroveň si pamatuji pro každý model zvlášť; u Auto se nic neposílá.",
+        webTools:"Web (veřejná API, bez účtů)", webSearchLabel:"vyhledávání (DuckDuckGo)", webNewsLabel:"novinky (GDELT + Hacker News)", webWikiLabel:"encyklopedie (Wikipedia)",
+        webHint:"Model si může vyžádat vyhledání; provede ho prohlížeč přímo u veřejných API, bez přihlášení a bez cizích credits. Vyžaduje tool calling v šabloně modelu.",
+        webTool:"Web: {name}", topoTitle:"Topologie", topoLocal:"žádný model", topoHomeDown:"home nedostupný", modelPlaceholder:"Filtr modelů…", collapseTitle:"Sbalit panel", expandTitle:"Rozbalit panel", settingsTitle:"Nastavení", appTitle:"Místní chat", recentChats:"Nedávné", olderChats:"Dřív", searchTitle:"Hledat chaty", searchPlaceholder:"Hledat…",
+        exportChat:"Export chatu", composerHint:"Enter odešle, Shift+Enter nový řádek. PDF se čte v prohlížeči; sken bez textu nepodporuji.",
+        chartTitle:"Rychlosti podle času", legendPrefill:"prefill", legendGen:"generace",
+        logsTitle:"Logy modelu", logFollow:"sledovat", logClear:"Vymazat",
+        modelUnknown:"Model: neznámý", modelLoaded:"Model: načten", modelLoading:"Model: načítá se…",
+        modelNotLoaded:"Model: nenačten", modelStateUnknown:"Model: stav nedostupný",
+        needKey:"Nejprve vlož API klíč.", loadingModels:"Načítám modely…",
+        imageTooLarge:"obrázek je větší než 1,5 MiB", pdfTooLarge:"PDF je větší než 10 MiB",
+        modelCount:"Modelů: {n}", modelsEmpty:"Seznam modelů je prázdný.",
+        modelsFailed:"Modely se nepodařilo načíst: {msg}", answering:"Odpovídám…", answeringCount:"Odpovídám… ({n} souběžně)",
+        processingPdf:"Zpracovávám PDF…", svgPreview:"SVG uloženo jen k zobrazení; modelu ho nepošlu jako PNG.",
+        pdfNoText:"PDF nemá textovou vrstvu; OCR není dostupné", unsupportedType:"nepodporovaný typ {type}",
+        imageUnsupported:"Vybraný model nepodporuje obrázky.", emptyAnswer:"(prázdná odpověď)", stopped:"(zastaveno)",
+        errorMessage:"Chyba: {msg}", storageFull:"Úložiště prohlížeče je plné; smaž starší chaty nebo přílohy.",
+        retry:"Zkusit znovu",
+        deleteConfirm:"Smazat všechny chaty a přílohy v tomto prohlížeči?",
+        connTesting:"Testuji…", connOk:"Připojení OK, modelů: {n}", connMissing:"Chybí API klíč.",
+        connHttp:"Připojení: HTTP {code}", connFailed:"Připojení selhalo: zkontroluj adresu, token a CORS.",
+        prefillLive:"prefill {done}/{total}", genLive:"gen {tps} t/s · {tok} tok",
+        firstToken:"1. token: {s} s", noUsage:"tokeny: nedostupné",
+        msgStats:"↑ {prefill} tok ({prefillTps} t/s) · ↓ {gen} tok ({genTps} t/s) · 1. token {ft} s",
+        bottomStats:"↑ {prefill} · ↓ {gen} · {tps} t/s",
+        modelFirst:"Nejprve načti modely.",
+        statLine:"{time} · {model} · prefill {prefill} tok ({prefillTps} t/s) · generace {gen} tok ({genTps} t/s)",
+        statsEmpty:"Zatím žádné odpovědi.", statsModels:"požadavků: {n}",
+        logsUnavailable:"Logy nedostupné: {msg}", logsLocal:"Logy jen z tohoto počítače.",
+        attachTitle:"Připojit obrázek nebo PDF", stopTitle:"Zastavit", sendTitle:"Odeslat",
+        removeAttachment:"Odebrat přílohu", deleteChat:"Smazat chat", modelTitle:"Model",
+        refreshModels:"Načíst modely", logsToggle:"Logy modelu", statsToggle:"Grafy",
+        thinking:"Přemýšlení", thinkingBlock:"Přemýšlení…",
+      },
+      en: {
+        chats:"Chats", sidebarToggle:"Collapse / expand chats panel", newChat:"New chat", deleteAll:"Delete all", settings:"Settings",
+        apiKey:"API key", rememberKey:"Remember key in this browser",
+        rememberHint:"Without the flag the key stays in this tab's memory only.",
+        backendUrl:"Backend address", backendHint:" any OpenAI v1-compatible server; empty means same origin.",
+        testConn:"Test connection", systemPrompt:"System prompt", temperature:"Temperature",
+        language:"Language", langAuto:"Auto", langCs:"Čeština", langEn:"English",
+        thinkingSetting:"Thinking",
+        thinkAutoLong:"Automatic (per model)", thinkAuto:"auto",
+        thinkOff:"off", thinkLow:"low", thinkMed:"medium", thinkHigh:"high",
+        thinkingHint:"The level is remembered per model; Auto sends nothing.",
+        webTools:"Web (public APIs, no accounts)", webSearchLabel:"search (DuckDuckGo)", webNewsLabel:"news (GDELT + Hacker News)", webWikiLabel:"encyclopaedia (Wikipedia)",
+        webHint:"The model can request a lookup; the browser runs it against the public APIs directly — no sign-in, no borrowed credits. Needs tool calling in the model template.",
+        webTool:"Web: {name}", topoTitle:"Topology", topoLocal:"no model", topoHomeDown:"home unreachable", modelPlaceholder:"Filter models…", collapseTitle:"Collapse panel", expandTitle:"Expand panel", settingsTitle:"Settings", appTitle:"Local chat", recentChats:"Recent", olderChats:"Older", searchTitle:"Search chats", searchPlaceholder:"Search…",
+        exportChat:"Export chat", composerHint:"Enter sends, Shift+Enter a new line. PDFs are read in the browser; scans without text are not supported.",
+        chartTitle:"Speeds over time", legendPrefill:"prefill", legendGen:"generation",
+        logsTitle:"Model logs", logFollow:"follow", logClear:"Clear",
+        modelUnknown:"Model: unknown", modelLoaded:"Model: loaded", modelLoading:"Model: loading…",
+        modelNotLoaded:"Model: not loaded", modelStateUnknown:"Model: state unavailable",
+        needKey:"Enter the API key first.", loadingModels:"Loading models…",
+        imageTooLarge:"image is larger than 1.5 MiB", pdfTooLarge:"PDF is larger than 10 MiB",
+        modelCount:"Models: {n}", modelsEmpty:"The model list is empty.",
+        modelsFailed:"Failed to load models: {msg}", answering:"Answering…", answeringCount:"Answering… ({n} parallel)",
+        processingPdf:"Processing PDF…", svgPreview:"SVG kept for display only; I won't send it to the model as PNG.",
+        pdfNoText:"PDF has no text layer; OCR is unavailable", unsupportedType:"unsupported type {type}",
+        imageUnsupported:"The selected model does not support images.", emptyAnswer:"(empty answer)", stopped:"(stopped)",
+        errorMessage:"Error: {msg}", storageFull:"Browser storage is full; delete older chats or attachments.",
+        retry:"Retry",
+        deleteConfirm:"Delete all chats and attachments in this browser?",
+        connTesting:"Testing…", connOk:"Connection OK, models: {n}", connMissing:"API key missing.",
+        connHttp:"Connection: HTTP {code}", connFailed:"Connection failed: check the address, token and CORS.",
+        prefillLive:"prefill {done}/{total}", genLive:"gen {tps} t/s · {tok} tok",
+        firstToken:"first token: {s} s", noUsage:"tokens: unavailable",
+        msgStats:"↑ {prefill} tok ({prefillTps} t/s) · ↓ {gen} tok ({genTps} t/s) · first token {ft} s",
+        bottomStats:"↑ {prefill} · ↓ {gen} · {tps} t/s",
+        modelFirst:"Load the models first.",
+        statLine:"{time} · {model} · prefill {prefill} tok ({prefillTps} t/s) · generation {gen} tok ({genTps} t/s)",
+        statsEmpty:"No answers yet.", statsModels:"requests: {n}",
+        logsUnavailable:"Logs unavailable: {msg}", logsLocal:"Logs are local to this machine only.",
+        attachTitle:"Attach image or PDF", stopTitle:"Stop", sendTitle:"Send",
+        removeAttachment:"Remove attachment", deleteChat:"Delete chat", modelTitle:"Model",
+        refreshModels:"Load models", logsToggle:"Model logs", statsToggle:"Charts",
+        thinking:"Thinking", thinkingBlock:"Thinking…",
+      },
+    };
+    const CHAT_ICON = '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v7.5h-6l-3 2.5v-2.5h-2z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>';
+    let lang = "cs";
+    function t(key, vars) {
+      let s = (I18N[lang] && I18N[lang][key]) ?? I18N.cs[key] ?? key;
+      for (const [name, value] of Object.entries(vars || {})) s = s.replaceAll("{" + name + "}", value);
+      return s;
+    }
+    function resolveLang() {
+      const choice = $("language").value;
+      if (choice !== "auto") return choice;
+      return (navigator.language || "cs").toLowerCase().startsWith("cs") ? "cs" : "en";
+    }
+    function applyLang() {
+      lang = resolveLang();
+      document.documentElement.lang = lang;
+      document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+      $("input").placeholder = lang === "cs" ? "Napiš zprávu… Můžeš vložit obrázek ze schránky." : "Write a message… You can paste an image from the clipboard.";
+      $("modelFilter").placeholder = t("modelPlaceholder");
+      $("attach").title = t("attachTitle"); $("send").title = t("sendTitle"); $("stop").title = t("stopTitle");
+      $("model").title = t("modelTitle"); $("refreshModels").title = t("refreshModels");
+      $("statsToggle").title = t("statsToggle"); $("logsToggle").title = t("logsToggle"); $("topoToggle").title = t("topoTitle");
+      $("chatSearchToggle").title = t("searchTitle"); $("chatSearch").placeholder = t("searchPlaceholder");
+      $("collapseSidebar").title = document.body.classList.contains("sidebar-hidden") ? t("expandTitle") : t("collapseTitle"); $("expandSidebar").title = t("expandTitle"); $("settingsButton").title = t("settingsTitle");
+      $("closeSettings").title = "×";
+      $("thinking").title = t("thinkingSetting");
+      document.title = (currentChat()?.title || "Chat") + " — " + (lang === "cs" ? "Místní chat" : "Local chat");
+      renderModelState(); renderMessageStatsLive(); renderChart(); renderChats();
+      if (currentId) render();
+      if (logsOpen) renderLogHead();
+    }
+
+    let chats = [], currentId = null, pendingAttachments = [], modelInfo = {};
+    const activeStreams = [];
+    let modelLoading = false, modelLoaded = false, pdfjsPromise = null;
+    let logsOpen = false, logController = null, thinkingByModel = {};
+
+    function readChats() {
+      try {
+        const data = JSON.parse(localStorage.getItem(CHAT_DB_KEY) || "{}");
+        return Array.isArray(data.chats) ? data.chats : [];
+      } catch { return []; }
+    }
+    function writeChats(value) {
+      try { localStorage.setItem(CHAT_DB_KEY, JSON.stringify({ chats: value })); }
+      catch { throw new Error(t("storageFull")); }
+    }
+    function allChats() { return readChats().sort((a, b) => b.updatedAt - a.updatedAt); }
+    async function putChat(chat) {
+      const value = readChats();
+      const index = value.findIndex((entry) => entry.id === chat.id);
+      if (index === -1) value.push(chat); else value[index] = chat;
+      writeChats(value);
+    }
+    async function deleteChat(id) { writeChats(readChats().filter((chat) => chat.id !== id)); }
+    async function clearAllChats() { writeChats([]); }
+    function currentChat() { return chats.find((chat) => chat.id === currentId); }
+    function token() { return $("apiKey").value.trim(); }
+    function headers() { return { "Authorization": "Bearer " + token(), "Content-Type": "application/json" }; }
+    function baseUrl() {
+      let value = $("baseUrl").value.trim();
+      if (!value) return "";
+      if (!/^https?:\/\//i.test(value)) value = "https://" + value;
+      value = value.replace(/\/+$/, "");
+      new URL(value);
+      return value;
+    }
+    function apiUrl(path) { return baseUrl() + path; }
+    function status(text) { $("status").textContent = text || ""; }
+    function saveApiKey() {
+      sessionStorage.setItem(SESSION_KEY, token());
+      if ($("rememberKey").checked) localStorage.setItem(REMEMBERED_KEY, token());
+      else localStorage.removeItem(REMEMBERED_KEY);
+      saveSettings();
+    }
+    function openSettings() { $("settingsPanel").classList.add("open"); }
+    function closeSettings() { $("settingsPanel").classList.remove("open"); }
+    function saveSettings() {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+        baseUrl: $("baseUrl").value.trim(), model: $("model").value, systemPrompt: $("systemPrompt").value,
+        temperature: $("temperature").value, language: $("language").value, thinking: $("thinkingSetting").value,
+        thinkingByModel,
+        web: { search: $("webSearch").checked, news: $("webNews").checked, wiki: $("webWiki").checked },
+      }));
+    }
+    function loadSettings() {
+      try {
+        const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+        if (settings.baseUrl) $("baseUrl").value = settings.baseUrl;
+        if (settings.systemPrompt) $("systemPrompt").value = settings.systemPrompt;
+        if (settings.temperature) $("temperature").value = settings.temperature;
+        if (settings.language) $("language").value = settings.language;
+        thinkingByModel = settings.thinkingByModel && typeof settings.thinkingByModel === "object" ? settings.thinkingByModel : {};
+        if (settings.web) { $("webSearch").checked = Boolean(settings.web.search); $("webNews").checked = Boolean(settings.web.news); $("webWiki").checked = Boolean(settings.web.wiki); }
+        if (settings.thinking) { $("thinkingSetting").value = settings.thinking; $("thinking").value = settings.thinking; }
+        if (settings.model) $("model").dataset.preferred = settings.model;
+      } catch {}
+      $("temperatureValue").textContent = $("temperature").value;
+    }
+    function applyThinkingToModel() {
+      const level = thinkingByModel[$("model").value] || "auto";
+      $("thinking").value = level; $("thinkingSetting").value = level;
+    }
+
+    // ── Model tree panel (always visible, filter narrows) ──
+    function pickerNormalize(value) { return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+    function renderModelTree() {
+      const tree = $("modelTreePanel");
+      const query = pickerNormalize($("modelFilter").value.trim());
+      const models = [...$("model").options].map((option) => option.value);
+      const groups = new Map();
+      for (const id of models) {
+        const slash = id.indexOf("/");
+        const ns = slash > 0 ? id.slice(0, slash) : "";
+        if (!groups.has(ns)) groups.set(ns, []);
+        groups.get(ns).push(id);
+      }
+      const rows = [];
+      for (const ns of [...groups.keys()].sort((a, b) => (a < b ? -1 : 1))) {
+        const ids = groups.get(ns);
+        const groupMatch = Boolean(query) && pickerNormalize(ns).includes(query);
+        const visible = ids.filter((id) => groupMatch || pickerNormalize(id).includes(query));
+        if (!visible.length) continue;
+        if (ns) {
+          const header = document.createElement("div");
+          header.className = "model-list-group";
+          header.textContent = ns + " (" + visible.length + ")";
+          rows.push(header);
+        }
+        for (const id of visible) {
+          const item = document.createElement("div");
+          item.className = "model-list-item" + (id === $("model").value ? " active" : "");
+          item.dataset.model = id;
+          item.textContent = ns ? id.slice(ns.length + 1) : id;
+          item.title = id;
+          item.onclick = () => selectModel(id);
+          rows.push(item);
+        }
+      }
+      tree.replaceChildren(...rows);
+    }
+    function selectModel(id) {
+      const select = $("model");
+      if (select.value !== id) { select.value = id; select.dispatchEvent(new Event("change")); }
+      renderModelPick();
+      renderModelTree();
+      closeModelPop();
+    }
+    function renderModelPick() { $("modelPick").textContent = $("model").value || "–"; }
+    function positionModelPop() {
+      const pop = $("modelPop");
+      const rect = $("modelPick").getBoundingClientRect();
+      pop.style.bottom = (window.innerHeight - rect.top + 6) + "px";
+      let left = rect.left;
+      left = Math.min(left, window.innerWidth - pop.offsetWidth - 8);
+      pop.style.left = Math.max(8, left) + "px";
+    }
+    function openModelPop() {
+      $("modelFilter").value = ""; renderModelTree();
+      $("modelPop").hidden = false;
+      positionModelPop();
+      $("modelFilter").focus();
+    }
+    function closeModelPop() { $("modelPop").hidden = true; }
+    $("modelPick").onclick = () => { if ($("modelPop").hidden) openModelPop(); else closeModelPop(); };
+    document.addEventListener("mousedown", (event) => {
+      if ($("modelPop").hidden) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || !target.closest(".model-picker")) closeModelPop();
+    });
+    $("modelFilter").oninput = renderModelTree;
+    $("modelFilter").onkeydown = (event) => {
+      if (event.key === "Escape") { closeModelPop(); $("input").focus(); }
+    };
+
+    // ── Model state ───────────────────────────
+
+    function renderModelState() {
+      const node = $("modelState");
+      const selected = $("model").value;
+      if (!selected || !token()) { modelLoaded = false; node.className = "model-state"; node.textContent = t("modelUnknown"); return; }
+      const model = modelInfo[selected];
+      if (model === undefined) { node.className = "model-state"; node.textContent = t("modelUnknown"); return; }
+      modelLoaded = model.status === "loaded";
+      node.className = "model-state" + (modelLoaded ? " loaded" : modelLoading ? " loading" : "");
+      const baseUrl = modelLoaded && model.url ? model.url : null;
+      const base = modelLoaded ? t("modelLoaded") : modelLoading ? t("modelLoading") : t("modelNotLoaded");
+      $("model").title = selected + (baseUrl ? " · " + baseUrl.replace(/^https?:\/\//, "") : "");
+      node.replaceChildren(document.createTextNode(base));
+      if (baseUrl) {
+        const link = document.createElement("a");
+        link.href = baseUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = " · " + baseUrl.replace(/^https?:\/\//, "");
+        node.append(link);
+      }
+    }
+    async function refreshModelState() {
+      const selected = $("model").value;
+      if (!selected || !token()) { renderModelState(); return; }
+      try {
+        const response = await fetch(apiUrl("/v1/models"), { headers: headers() });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const data = await response.json();
+        modelInfo = Object.fromEntries((data.data || []).map((entry) => [entry.id, { status: entry.status?.value || "unloaded", modalities: entry.input_modalities || [], url: entry.endpoint || null }]));
+        renderModelState();
+      } catch {
+        const node = $("modelState");
+        node.className = "model-state";
+        node.textContent = t("modelStateUnknown");
+      }
+    }
+
+    // ── Attachments ───────────────────────────
+
+    function loadPdfJs() {
+      if (!pdfjsPromise) {
+        pdfjsPromise = import("/chat/vendor/pdf.min.mjs").then((pdfjs) => {
+          pdfjs.GlobalWorkerOptions.workerSrc = "/chat/vendor/pdf.worker.min.mjs";
+          return pdfjs;
+        });
+      }
+      return pdfjsPromise;
+    }
+    function fileToDataURL(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+    }
+    function base64FromUTF8(text) {
+      const bytes = new TextEncoder().encode(text);
+      let binary = "";
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      return btoa(binary);
+    }
+    function sanitizeSVG(text) {
+      const document = new DOMParser().parseFromString(text, "image/svg+xml");
+      if (document.querySelector("parsererror")) throw new Error("neplatní SVG");
+      for (const element of document.querySelectorAll("script,foreignObject")) element.remove();
+      for (const element of document.querySelectorAll("*")) {
+        for (const attribute of [...element.attributes]) {
+          const name = attribute.name.toLowerCase();
+          if (name.startsWith("on")) element.removeAttribute(attribute.name);
+          else if ((name === "href" || name === "xlink:href") && !/^(data:image\/|https?:\/\/)/i.test(attribute.value)) element.removeAttribute(attribute.name);
+        }
+      }
+      return new XMLSerializer().serializeToString(document);
+    }
+    function svgDataURL(text) { return "data:image/svg+xml;base64," + base64FromUTF8(sanitizeSVG(text)); }
+    function svgImage(text) {
+      const image = document.createElement("img");
+      image.className = "attachment-image";
+      image.src = svgDataURL(text);
+      image.alt = "SVG";
+      return image;
+    }
+    async function svgToPngDataURL(dataURL) {
+      return new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => {
+          const width = image.naturalWidth || 1024;
+          const height = image.naturalHeight || 1024;
+          const scale = Math.min(1, 2048 / Math.max(width, height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(width * scale));
+          canvas.height = Math.max(1, Math.round(height * scale));
+          canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/png"));
+        };
+        image.onerror = () => reject(new Error("SVG se nepodařilo převést"));
+        image.src = dataURL;
+      });
+    }
+    async function extractPdf(file) {
+      const pdfjs = await loadPdfJs();
+      const document = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), cMapUrl: "/chat/vendor/cmaps/", cMapPacked: true }).promise;
+      const pages = [];
+      for (let number = 1; number <= document.numPages; number += 1) {
+        const page = await document.getPage(number);
+        const content = await page.getTextContent();
+        pages.push(content.items.filter((item) => "str" in item).map((item) => item.str).join(" "));
+      }
+      return { text: pages.join("\n\n").trim(), pages: document.numPages };
+    }
+    async function addFiles(files) {
+      for (const file of files) {
+        try {
+          if (file.type.startsWith("image/")) {
+            if (file.size > IMAGE_LIMIT) throw new Error(t("imageTooLarge"));
+            const dataURL = await fileToDataURL(file);
+            const isSVG = file.type === "image/svg+xml" || (file.name || "").toLowerCase().endsWith(".svg");
+            let apiDataURL = dataURL;
+            if (isSVG) {
+              try { apiDataURL = await svgToPngDataURL(dataURL); }
+              catch { status(t("svgPreview")); }
+            }
+            pendingAttachments.push({ kind: "image", name: file.name || (isSVG ? "obrazek.svg" : "schránka.png"), dataUrl: dataURL, apiDataURL });
+          } else if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+            if (file.size > PDF_LIMIT) throw new Error(t("pdfTooLarge"));
+            status(t("processingPdf"));
+            const result = await extractPdf(file);
+            if (!result.text) throw new Error(t("pdfNoText"));
+            pendingAttachments.push({ kind: "pdf", name: file.name || "dokument.pdf", text: result.text, pages: result.pages });
+            status("");
+          } else {
+            throw new Error(t("unsupportedType", { type: file.type || file.name }));
+          }
+        } catch (error) { status(error.message); }
+      }
+      renderAttachments();
+    }
+    function renderAttachments() {
+      $("attachments").replaceChildren();
+      pendingAttachments.forEach((attachment, index) => {
+        const chip = document.createElement("span");
+        chip.className = "attachment-chip";
+        const label = document.createElement("span");
+        label.textContent = (attachment.kind === "pdf" ? "PDF: " : (lang === "cs" ? "Obrázek: " : "Image: ")) + attachment.name;
+        const remove = document.createElement("button");
+        remove.type = "button"; remove.textContent = "×"; remove.title = t("removeAttachment");
+        remove.onclick = () => { pendingAttachments.splice(index, 1); renderAttachments(); };
+        chip.append(label, remove);
+        $("attachments").append(chip);
+      });
+    }
+
+    // ── Markdown ──────────────────────────────
+
+    function fallbackCopy(text, button) {
+      const area = document.createElement("textarea");
+      area.value = text; area.style.position = "fixed"; area.style.opacity = "0";
+      document.body.append(area); area.select();
+      try { document.execCommand("copy"); button.textContent = "✓"; setTimeout(() => { button.textContent = "⧉"; }, 1200); }
+      catch { button.textContent = "!"; }
+      area.remove();
+    }
+    function copyText(text, button) {
+      const done = () => { button.textContent = "✓"; setTimeout(() => { button.textContent = "⧉"; }, 1200); };
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, button));
+      else fallbackCopy(text, button);
+    }
+    function appendInline(parent, text) {
+      const pattern = new RegExp("(`[^`]+`|\\*\\*[^*]+\\*\\*|\\*[^*]+\\*|\\[[^\\]]+\\]\\((https?:\\/\\/[^)\\s]+)\\))", "g");
+      let last = 0;
+      for (const match of text.matchAll(pattern)) {
+        if (match.index > last) parent.append(document.createTextNode(text.slice(last, match.index)));
+        const value = match[0];
+        if (value.startsWith("`")) parent.append(Object.assign(document.createElement("code"), { textContent: value.slice(1, -1) }));
+        else if (value.startsWith("**")) parent.append(Object.assign(document.createElement("strong"), { textContent: value.slice(2, -2) }));
+        else if (value.startsWith("*")) parent.append(Object.assign(document.createElement("em"), { textContent: value.slice(1, -1) }));
+        else {
+          const link = document.createElement("a");
+          link.href = value.match(/\((https?:\/\/[^)\s]+)\)/)[1];
+          link.textContent = value.match(/^\[([^\]]+)\]/)[1];
+          link.target = "_blank"; link.rel = "noopener noreferrer";
+          parent.append(link);
+        }
+        last = match.index + value.length;
+      }
+      if (last < text.length) parent.append(document.createTextNode(text.slice(last)));
+    }
+    function appendMarkdown(parent, text) {
+      const lines = String(text ?? "").split(/\r?\n/);
+      let index = 0;
+      while (index < lines.length) {
+        const line = lines[index];
+        const fence = line.match(/^```([\w+-]*)\s*$/);
+        if (fence) {
+          const code = [];
+          index += 1;
+          while (index < lines.length && !lines[index].startsWith("```")) { code.push(lines[index]); index += 1; }
+          index += 1;
+          const pre = document.createElement("pre");
+          const button = document.createElement("button");
+          button.type = "button"; button.className = "copy-code"; button.textContent = "⧉";
+          const source = code.join("\n");
+          if (fence[1].toLowerCase() === "svg") {
+            try { parent.append(svgImage(source)); continue; } catch {}
+          }
+          button.onclick = () => copyText(source, button);
+          const element = document.createElement("code");
+          element.textContent = source;
+          pre.append(button, element);
+          parent.append(pre);
+          continue;
+        }
+        const heading = line.match(/^(#{1,6})\s+(.*)$/);
+        if (heading) {
+          const element = document.createElement("h" + heading[1].length);
+          appendInline(element, heading[2]);
+          parent.append(element);
+        } else if (/^\s*[-*]\s+/.test(line)) {
+          const list = document.createElement("ul");
+          while (index < lines.length && /^\s*[-*]\s+/.test(lines[index])) {
+            const item = document.createElement("li");
+            appendInline(item, lines[index].replace(/^\s*[-*]\s+/, ""));
+            list.append(item); index += 1;
+          }
+          parent.append(list);
+          continue;
+        } else if (/^\s*\d+\.\s+/.test(line)) {
+          const list = document.createElement("ol");
+          while (index < lines.length && /^\s*\d+\.\s+/.test(lines[index])) {
+            const item = document.createElement("li");
+            appendInline(item, lines[index].replace(/^\s*\d+\.\s+/, ""));
+            list.append(item); index += 1;
+          }
+          parent.append(list);
+          continue;
+        } else if (line.trim()) {
+          const paragraph = document.createElement("p");
+          appendInline(paragraph, line);
+          parent.append(paragraph);
+        }
+        index += 1;
+      }
+    }
+    function renderMarkdown(container, text) {
+      container.replaceChildren();
+      for (const part of String(text ?? "").split(/(<svg[\s\S]*?<\/svg>)/gi)) {
+        if (!part) continue;
+        if (/^<svg/i.test(part)) {
+          try { container.append(svgImage(part)); }
+          catch { appendMarkdown(container, part); }
+        } else {
+          appendMarkdown(container, part);
+        }
+      }
+    }
+    function renderMessageAttachments(parent, attachments) {
+      for (const attachment of attachments || []) {
+        if (attachment.kind === "image") {
+          const image = document.createElement("img");
+          image.className = "attachment-image"; image.src = attachment.dataUrl; image.alt = attachment.name || "Obrázek";
+          parent.append(image);
+        } else if (attachment.kind === "pdf") {
+          const details = document.createElement("details");
+          details.className = "pdf-attachment";
+          const summary = document.createElement("summary");
+          summary.textContent = "PDF: " + attachment.name + " (" + attachment.pages + " str.)";
+          const pre = document.createElement("pre");
+          pre.textContent = attachment.text;
+          details.append(summary, pre);
+          parent.append(details);
+        }
+      }
+    }
+
+    // ── Messages ──────────────────────────────
+
+    function statsOf(message) {
+      const s = message.stats;
+      if (!s) return null;
+      const prefillTps = s.prompt && s.firstTokenMs ? s.prompt / (s.firstTokenMs / 1000) : null;
+      const genTps = s.completion && s.genMs ? s.completion / (s.genMs / 1000) : null;
+      return { ...s, prefillTps, genTps };
+    }
+    function statsLine(message) {
+      const s = statsOf(message);
+      if (!s) return null;
+      const dash = "–";
+      const fmt = (value, digits) => value == null ? dash : value.toFixed(digits ?? 1);
+      return t("msgStats", {
+        prefill: s.prompt ?? dash,
+        prefillTps: fmt(s.prefillTps),
+        gen: s.completion ?? dash,
+        genTps: fmt(s.genTps),
+        ft: s.firstTokenMs == null ? dash : (s.firstTokenMs / 1000).toFixed(1),
+      });
+    }
+    function messageNode(message) {
+      const node = document.createElement("div");
+      node.className = "message " + message.role + (message.error ? " error" : "");
+      const role = document.createElement("div");
+      role.className = "role";
+      const roleModel = message.model || message.stats?.model;
+      role.textContent = message.role === "user"
+        ? (lang === "cs" ? "Vy" : "You")
+        : (lang === "cs" ? "Asistent" : "Assistant") + (roleModel ? " · " + roleModel : "");
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      renderMessageAttachments(bubble, message.attachments);
+      if (message.reasoning) {
+        const details = document.createElement("details");
+        details.className = "thinking";
+        const summary = document.createElement("summary");
+        summary.textContent = t("thinkingBlock");
+        const pre = document.createElement("pre");
+        pre.textContent = message.reasoning;
+        details.append(summary, pre);
+        bubble.append(details);
+      }
+      const markdown = document.createElement("div");
+      markdown.className = "markdown";
+      renderMarkdown(markdown, message.content);
+      bubble.append(markdown);
+      node.append(role, bubble);
+      if (message.error) {
+        const retry = document.createElement("button");
+        retry.type = "button"; retry.className = "retry-btn"; retry.textContent = t("retry");
+        retry.onclick = () => send(null, message);
+        node.append(retry);
+      }
+      const line = statsLine(message);
+      if (line) {
+        const stats = document.createElement("div");
+        stats.className = "message-stats";
+        stats.textContent = line;
+        node.append(stats);
+      }
+      return node;
+    }
+    function renderChats() {
+      const list = $("chatList");
+      list.replaceChildren();
+      const query = $("chatSearch").hidden ? "" : pickerNormalize($("chatSearch").value.trim());
+      const visible = query ? chats.filter((chat) => pickerNormalize(chat.title || "Chat").includes(query)) : chats;
+      const weekAgo = Date.now() - 7 * 86400000;
+      const recent = visible.filter((chat) => chat.updatedAt >= weekAgo);
+      const older = visible.filter((chat) => chat.updatedAt < weekAgo);
+      const addSection = (label, items) => {
+        if (!items.length) return;
+        const head = document.createElement("div");
+        head.className = "chat-section";
+        head.textContent = label;
+        list.append(head);
+        for (const chat of items) addItem(chat);
+      };
+      const addItem = (chat) => {
+        const item = document.createElement("div");
+        item.className = "chat-item" + (chat.id === currentId ? " active" : "");
+        const open = document.createElement("button");
+        open.type = "button";
+        open.innerHTML = CHAT_ICON;
+        const openLabel = document.createElement("span");
+        openLabel.textContent = chat.title || "Chat";
+        open.append(openLabel);
+        open.onclick = () => { currentId = chat.id; render(); if (window.innerWidth <= 760) $("sidebar").classList.remove("open"); };
+        const remove = document.createElement("button");
+        remove.type = "button"; remove.title = t("deleteChat");
+        remove.innerHTML = '<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>';
+        remove.onclick = async () => {
+          try {
+            await deleteChat(chat.id);
+            chats = chats.filter((entry) => entry.id !== chat.id);
+            if (currentId === chat.id) currentId = chats[0]?.id || null;
+            if (!currentId) await newChat(); else render();
+          } catch (error) { status(error.message); }
+        };
+        if (activeStreams.some((stream) => stream.chatId === chat.id)) {
+          const dot = document.createElement("span");
+          dot.className = "stream-dot";
+          item.prepend(dot);
+        }
+        item.append(open, remove);
+        list.append(item);
+      };
+      addSection(t("recentChats"), recent);
+      addSection(t("olderChats"), older);
+    }
+    function chatScrollBottom() {
+      const el = document.querySelector(".chat-scroll");
+      el.scrollTop = el.scrollHeight;
+    }
+    function render() {
+      const chat = currentChat();
+      document.title = (chat?.title || "Chat") + " — " + (lang === "cs" ? "Místní chat" : "Local chat");
+      const messages = chat?.messages || [];
+      if (messages.length) $("messages").replaceChildren(...messages.map(messageNode));
+      else {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        const title = document.createElement("h2");
+        title.textContent = lang === "cs" ? "Jak ti můžu pomoct?" : "How can I help?";
+        const hint = document.createElement("p");
+        hint.textContent = lang === "cs" ? "Začni konverzaci. Můžeš vložit obrázek, SVG nebo PDF s textem." : "Start a conversation. You can paste an image, SVG or a text PDF.";
+        empty.append(title, hint);
+        $("messages").replaceChildren(empty);
+      }
+      for (const stream of activeStreams) {
+        if (stream.chatId !== currentId) continue;
+        const idx = chat.messages.indexOf(stream.assistant);
+        const node = idx !== -1 ? $("messages").children[idx] : null;
+        if (!node) continue;
+        stream.node = node;
+        stream.markdown = node.querySelector(".markdown");
+        stream.thinkingPre = node.querySelector(".thinking pre");
+      }
+      chatScrollBottom();
+      renderChats();
+    }
+    async function newChat() {
+      const chat = { id: crypto.randomUUID(), title: "Nový chat", messages: [], updatedAt: Date.now() };
+      await putChat(chat);
+      chats.unshift(chat); currentId = chat.id;
+      pendingAttachments = []; renderAttachments(); render(); $("input").focus();
+    }
+
+    // ── Models ────────────────────────────────
+
+    async function loadModels() {
+      if (!token()) { status(t("needKey")); $("apiKey").focus(); openSettings(); return; }
+      status(t("loadingModels"));
+      try {
+        const response = await fetch(apiUrl("/v1/models"), { headers: headers() });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const data = await response.json();
+        const models = (data.data || []).map((model) => model.id);
+        // Group by namespace (the node prefix before the first "/"; local
+        // models have none and come first), then alphabetically.
+        models.sort((a, b) => {
+          const na = a.includes("/") ? a.slice(0, a.indexOf("/")) : "";
+          const nb = b.includes("/") ? b.slice(0, b.indexOf("/")) : "";
+          if (na !== nb) return na < nb ? -1 : 1;
+          return a < b ? -1 : 1;
+        });
+        modelInfo = Object.fromEntries((data.data || []).map((model) => [model.id, { status: model.status?.value || "unloaded", modalities: model.input_modalities || [], url: model.endpoint || null }]));
+        $("model").replaceChildren(...models.map((id) => {
+          const option = document.createElement("option"); option.value = id; option.textContent = id; return option;
+        }));
+        const defaultModel = (data.data || []).find((model) => model.default === true)?.id;
+        const preferred = $("model").dataset.preferred || defaultModel || models[0];
+        $("model").value = models.includes(preferred) ? preferred : models[0] || "";
+        renderModelPick();
+        applyThinkingToModel();
+        status(models.length ? t("modelCount", { n: models.length }) : t("modelsEmpty"));
+        renderModelState();
+      } catch (error) { status(t("modelsFailed", { msg: error.message })); }
+    }
+    async function testConnection() {
+      const node = $("connectionState");
+      if (!token()) { node.textContent = t("connMissing"); $("apiKey").focus(); return; }
+      node.textContent = t("connTesting");
+      try {
+        const response = await fetch(apiUrl("/v1/models"), { headers: headers() });
+        if (!response.ok) { node.textContent = t("connHttp", { code: response.status }); return; }
+        const data = await response.json();
+        node.textContent = t("connOk", { n: (data.data || []).length });
+      } catch {
+        node.textContent = t("connFailed");
+      }
+    }
+
+    // ── Sending ───────────────────────────────
+
+    // ── Web tools (public APIs, credential-free) ──
+    function webEnabled() { return $("webSearch").checked || $("webNews").checked || $("webWiki").checked; }
+    function webTools() {
+      const tools = [];
+      if ($("webSearch").checked) tools.push({ type: "function", function: { name: "web_search", description: "Web search (DuckDuckGo, falls back to Wikipedia). Returns an abstract and links.", parameters: { type: "object", properties: { query: { type: "string", description: "Search query" } }, required: ["query"] } } });
+      if ($("webNews").checked) tools.push({ type: "function", function: { name: "news", description: "News from several sources: GDELT global news monitor and Hacker News.", parameters: { type: "object", properties: { query: { type: "string", description: "Topic" } }, required: ["query"] } } });
+      if ($("webWiki").checked) tools.push({ type: "function", function: { name: "wikipedia", description: "Wikipedia: find an article and return its summary.", parameters: { type: "object", properties: { query: { type: "string", description: "Article topic" } }, required: ["query"] } } });
+      return tools;
+    }
+    async function getJSON(url) {
+      const response = await fetch(url);
+      const text = await response.text();
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      try { return JSON.parse(text); }
+      catch { throw new Error(text.slice(0, 120) || ("HTTP " + response.status)); }
+    }
+    function wikiHost() { return (lang === "cs" ? "cs" : "en") + ".wikipedia.org"; }
+    async function execWebTool(name, argsJson) {
+      let args = {}; try { args = JSON.parse(argsJson || "{}"); } catch {}
+      const query = String(args.query || "").trim();
+      if (!query) return JSON.stringify({ error: "missing query" });
+      const q = encodeURIComponent(query);
+      try {
+        if (name === "web_search") {
+          const data = await getJSON("https://api.duckduckgo.com/?q=" + q + "&format=json&no_html=1&skip_disambig=1");
+          const results = (data.RelatedTopics || []).filter((topic) => topic.Text).slice(0, 5).map((topic) => ({ text: topic.Text, url: topic.FirstURL || null }));
+          if (data.AbstractText || results.length) {
+            return JSON.stringify({ answer: data.AbstractText || null, source: data.AbstractURL || null, results });
+          }
+          const wiki = await getJSON("https://" + wikiHost() + "/w/api.php?action=opensearch&search=" + q + "&limit=5&format=json&origin=*");
+          return JSON.stringify({ answer: null, results: (wiki[1] || []).map((title, i) => ({ text: title, url: (wiki[3] || [])[i] || null })) });
+        }
+        if (name === "news") {
+          const items = [];
+          const notes = [];
+          try {
+            const gdelt = await getJSON("https://api.gdeltproject.org/api/v2/doc/doc?query=" + q + "&mode=artlist&format=json&maxrecords=8");
+            for (const article of gdelt.articles || []) {
+              let host = null; try { host = new URL(article.url).hostname; } catch {}
+              items.push({ title: article.title, url: article.url, source: host, seen: article.seendate || null });
+            }
+          } catch (error) { notes.push("gdelt: " + error.message); }
+          try {
+            const hn = await getJSON("https://hn.algolia.com/api/v1/search?query=" + q + "&hitsPerPage=5");
+            for (const hit of hn.hits || []) {
+              items.push({ title: hit.title, url: hit.url || ("https://news.ycombinator.com/item?id=" + hit.objectID), source: "news.ycombinator.com", seen: hit.created_at || null });
+            }
+          } catch (error) { notes.push("hn: " + error.message); }
+          if (!items.length) return JSON.stringify({ error: "no results", notes });
+          return JSON.stringify({ items: items.slice(0, 12), notes: notes.length ? notes : undefined });
+        }
+        if (name === "wikipedia") {
+          const search = await getJSON("https://" + wikiHost() + "/w/api.php?action=opensearch&search=" + q + "&limit=1&format=json&origin=*");
+          const title = (search[1] || [])[0];
+          if (!title) return JSON.stringify({ error: "no article", query });
+          const summary = await getJSON("https://" + wikiHost() + "/api/rest_v1/page/summary/" + encodeURIComponent(title));
+          return JSON.stringify({ title: summary.title, extract: (summary.extract || "").slice(0, 1200), url: summary.content_urls?.desktop?.page || null });
+        }
+        return JSON.stringify({ error: "unknown tool " + name });
+      } catch (error) { return JSON.stringify({ error: error.message }); }
+    }
+    function apiMessage(message) {
+      if (!message.attachments?.length) return { role: message.role, content: message.content };
+      const parts = [];
+      for (const attachment of message.attachments) {
+        if (attachment.kind === "image") parts.push({ type: "image_url", image_url: { url: attachment.apiDataURL || attachment.dataUrl } });
+        else if (attachment.kind === "pdf") parts.push({ type: "text", text: "[PDF " + attachment.name + "]\n" + attachment.text });
+      }
+      if (message.content) parts.push({ type: "text", text: message.content });
+      return { role: message.role, content: parts };
+    }
+    let lastStats = null;
+    function activeLive() { return activeStreams.length ? activeStreams[activeStreams.length - 1].live : null; }
+    function renderMessageStatsLive() {
+      const node = $("liveStats");
+      const live = activeLive();
+      if (live) {
+        if (!live.firstTokAt) {
+          node.textContent = live.prefillTotal
+            ? t("prefillLive", { done: live.prefillDone || 0, total: live.prefillTotal })
+            : t("answering");
+        } else if (live.genTps) {
+          node.textContent = t("genLive", { tps: live.genTps.toFixed(1), tok: live.genTok ?? "…" });
+        } else {
+          node.textContent = t("answering");
+        }
+        return;
+      }
+      if (lastStats) {
+        node.textContent = t("bottomStats", {
+          prefill: lastStats.prompt ?? "–",
+          gen: lastStats.completion ?? "–",
+          tps: lastStats.genTps ? lastStats.genTps.toFixed(1) : "–",
+        });
+      } else node.textContent = "";
+    }
+    async function send(event, retryMsg) {
+      event?.preventDefault();
+      const chat = currentChat();
+      const content = $("input").value.trim();
+      const attachments = pendingAttachments;
+      if (!chat) return;
+      if (retryMsg) {
+        const idx = chat.messages.indexOf(retryMsg);
+        if (idx !== -1) chat.messages.splice(idx, 1);
+      } else if (!content && !attachments.length) return;
+      if (!token()) { status(t("needKey")); $("apiKey").focus(); openSettings(); return; }
+      if (!$("model").value) { status(t("modelFirst")); return; }
+      const selectedModel = $("model").value;
+      const info = modelInfo[selectedModel];
+      const hasImage = attachments.some((attachment) => attachment.kind === "image");
+      if (hasImage && info?.modalities?.length && !info.modalities.includes("image")) {
+        status(t("imageUnsupported")); return;
+      }
+      if (!retryMsg) {
+        $("input").value = ""; autosizeInput();
+        pendingAttachments = []; renderAttachments();
+        chat.messages.push({ role: "user", content, attachments });
+        if (chat.title === "Nový chat") chat.title = (content || attachments[0]?.name || "Chat").slice(0, 48);
+      }
+      const assistant = { role: "assistant", content: "", model: selectedModel };
+      chat.messages.push(assistant); chat.updatedAt = Date.now();
+      chats = [chat, ...chats.filter((entry) => entry.id !== chat.id)];
+      render();
+      const assistantNode = $("messages").lastElementChild;
+      const assistantMarkdown = assistantNode.querySelector(".markdown");
+      let thinkingDetails = null, thinkingPre = null;
+      if (assistant.reasoning || $("thinking").value !== "auto") {
+        thinkingDetails = document.createElement("details");
+        thinkingDetails.className = "thinking";
+        const summary = document.createElement("summary");
+        summary.textContent = t("thinkingBlock");
+        thinkingPre = document.createElement("pre");
+        thinkingDetails.append(summary, thinkingPre);
+        assistantNode.querySelector(".bubble").prepend(thinkingDetails);
+      }
+      const stream = { chatId: chat.id, assistant, controller: new AbortController(), node: assistantNode, markdown: assistantMarkdown, thinkingPre, thinkingDetails };
+      activeStreams.push(stream); updateStreamsUI();
+      modelLoading = !modelLoaded; renderModelState();
+      const messages = [];
+      if ($("systemPrompt").value.trim()) messages.push({ role: "system", content: $("systemPrompt").value.trim() });
+      messages.push(...chat.messages.filter((message) => message !== assistant).map(apiMessage));
+      const body = { model: selectedModel, messages, stream: true, temperature: Number($("temperature").value), stream_options: { include_usage: true } };
+      const thinking = $("thinking").value;
+      if (thinking !== "auto") {
+        body.chat_template_kwargs = { enable_thinking: thinking !== "off" };
+        if (thinking !== "off") body.reasoning_effort = thinking;
+      }
+      if (webEnabled()) body.tools = webTools();
+      stream.live = { startAt: performance.now(), prefillDone: 0, prefillTotal: 0, firstTokAt: null, genTok: null, genTps: null };
+      renderMessageStatsLive();
+      try {
+       for (let iteration = 0; ; iteration += 1) {
+        let response = await fetch(apiUrl("/v1/chat/completions"), {
+          method: "POST", headers: headers(), signal: stream.controller.signal,
+          body: JSON.stringify(body),
+        });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        modelLoading = false; await refreshModelState();
+        if (!(response.headers.get("Content-Type") || "").includes("text/event-stream")) {
+          // Non-streaming backend: wrap its JSON reply as one SSE event so the
+          // render loop below stays the single code path.
+          const data = await response.json();
+          const choice = (data.choices || [])[0] || {};
+          const sse = "data: " + JSON.stringify({ id: data.id, object: "chat.completion.chunk", created: data.created, model: data.model, usage: data.usage, choices: [{ index: 0, delta: choice.message || {}, finish_reason: choice.finish_reason }] }) + "\n\ndata: [DONE]\n\n";
+          response = new Response(sse, { headers: { "Content-Type": "text/event-stream" } });
+        }
+        const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = "";
+        let usage = null, reasoning = "", toolCalls = [];
+        while (true) {
+          const { value, done } = await reader.read(); if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let boundary;
+          while ((boundary = buffer.indexOf("\n\n")) !== -1) {
+            const part = buffer.slice(0, boundary); buffer = buffer.slice(boundary + 2);
+            for (const line of part.split("\n")) {
+              if (line.startsWith(":")) {
+                const progress = line.match(/processed=(\d+)\s+total=(\d+)/);
+                if (progress && !stream.live.firstTokAt) {
+                  stream.live.prefillDone = Number(progress[1]); stream.live.prefillTotal = Number(progress[2]);
+                  renderMessageStatsLive();
+                }
+                continue;
+              }
+              if (!line.startsWith("data:")) continue;
+              const payload = line.slice(5).trim(); if (payload === "[DONE]") continue;
+              try {
+                const chunk = JSON.parse(payload);
+                if (chunk.usage) {
+                  usage = chunk.usage;
+                  stream.live.genTok = usage.completion_tokens;
+                  const seconds = (performance.now() - stream.live.firstTokAt) / 1000;
+                  if (stream.live.firstTokAt && seconds > 0) stream.live.genTps = usage.completion_tokens / seconds;
+                  renderMessageStatsLive();
+                }
+                const delta = chunk.choices?.[0]?.delta;
+                if (Array.isArray(delta?.tool_calls)) {
+                  for (const tc of delta.tool_calls) {
+                    const idx = tc.index || 0;
+                    if (!toolCalls[idx]) toolCalls[idx] = { id: "", type: "function", function: { name: "", arguments: "" } };
+                    if (tc.id) toolCalls[idx].id = tc.id;
+                    if (tc.function?.name) toolCalls[idx].function.name = tc.function.name;
+                    if (tc.function?.arguments) toolCalls[idx].function.arguments += tc.function.arguments;
+                  }
+                }
+                if (delta?.reasoning_content) {
+                  reasoning += delta.reasoning_content;
+                  assistant.reasoning = reasoning;
+                  if (stream.thinkingPre?.isConnected) stream.thinkingPre.textContent = reasoning;
+                }
+                if (delta?.content) {
+                  if (!stream.live.firstTokAt) {
+                    stream.live.firstTokAt = performance.now();
+                    if (usage?.prompt_tokens) stream.live.prefillTotal = stream.live.prefillTotal || usage.prompt_tokens;
+                    if (stream.thinkingDetails) stream.thinkingDetails.open = false;
+                  }
+                  assistant.content += delta.content;
+                  if (currentId === stream.chatId && stream.markdown?.isConnected) {
+                    renderMarkdown(stream.markdown, assistant.content);
+                    chatScrollBottom();
+                  }
+                }
+              } catch {}
+            }
+          }
+        }
+        if (toolCalls.length && webEnabled() && iteration < 3) {
+          if (currentId === stream.chatId) status(t("webTool", { name: toolCalls.map((call) => call.function.name).join(", ") }));
+          const results = [];
+          for (const call of toolCalls) {
+            const content = await execWebTool(call.function.name, call.function.arguments);
+            results.push({ role: "tool", tool_call_id: call.id, content });
+          }
+          body.messages = [...messages, { role: "assistant", content: null, tool_calls: toolCalls }, ...results];
+          continue;
+        }
+        const endedAt = performance.now();
+        if (!assistant.content) assistant.content = t("emptyAnswer");
+        assistant.stats = {
+          ts: Date.now(), model: selectedModel,
+          prompt: usage?.prompt_tokens ?? null, completion: usage?.completion_tokens ?? null,
+          firstTokenMs: stream.live.firstTokAt ? stream.live.firstTokAt - stream.live.startAt : null,
+          genMs: stream.live.firstTokAt ? endedAt - stream.live.firstTokAt : null,
+        };
+        break;
+       }
+      } catch (error) {
+        if (error.name === "AbortError") { if (!assistant.content) assistant.content = t("stopped"); }
+        else { assistant.content = t("errorMessage", { msg: error.message }); assistant.error = true; status(error.message); }
+      } finally {
+        const pos = activeStreams.indexOf(stream); if (pos !== -1) activeStreams.splice(pos, 1);
+        modelLoading = false;
+        const done = statsOf(assistant); if (done) lastStats = done;
+        renderMessageStatsLive();
+        chat.updatedAt = Date.now();
+        try { await putChat(chat); } catch (error) { status(error.message); }
+        updateStreamsUI();
+        if (currentId === stream.chatId) render();
+        await refreshModelState();
+        renderChart();
+      }
+    }
+    function updateStreamsUI() {
+      $("stop").disabled = activeStreams.length === 0;
+      if (activeStreams.length) status(activeStreams.length === 1 ? t("answering") : t("answeringCount", { n: activeStreams.length }));
+      renderChats();
+    }
+    function exportChat() {
+      const chat = currentChat(); if (!chat) return;
+      const url = URL.createObjectURL(new Blob([JSON.stringify(chat, null, 2)], { type: "application/json" }));
+      const link = document.createElement("a"); link.href = url; link.download = chat.title.replace(/[^\w-]+/g, "-") + ".json"; link.click(); URL.revokeObjectURL(url);
+    }
+
+    // ── Stats chart ───────────────────────────
+
+    function allStats() {
+      const out = [];
+      for (const chat of readChats()) {
+        for (const message of chat.messages || []) {
+          if (message.stats) out.push({ ...message.stats, chatTitle: chat.title });
+        }
+      }
+      out.sort((a, b) => a.ts - b.ts);
+      return out.slice(-STATS_LIMIT);
+    }
+    function chartStats() {
+      const stats = allStats();
+      const live = activeLive();
+      if (live && live.startAt) {
+        const now = performance.now();
+        stats.push({
+          ts: Date.now(), model: $("model").value,
+          prompt: live.prefillTotal || null, completion: live.genTok,
+          firstTokenMs: live.firstTokAt ? live.firstTokAt - live.startAt : null,
+          genMs: live.firstTokAt ? now - live.firstTokAt : null,
+        });
+      }
+      return stats;
+    }
+    // Waterfall: one 2 px row per 10 s bucket (+1 px gap), newest on top,
+    // monochrome ink; hovering a row shows its exact value — no clicking.
+    const CHART_BUCKET_MS = 10000, CHART_ROW_PX = 3;
+    function drawChartCell(canvas, stats, kind, mirror) {
+      const dpr = window.devicePixelRatio || 1;
+      const width = canvas.clientWidth || 160, height = canvas.clientHeight || 300;
+      canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#8e8e8e"; ctx.font = "10px sans-serif";
+      ctx.textAlign = mirror ? "right" : "left";
+      ctx.fillText(kind === "prefill" ? t("legendPrefill") : t("legendGen"), mirror ? width - 2 : 2, 10);
+      ctx.textAlign = "left";
+      const now = Date.now();
+      const rows = Math.floor((height - 14) / CHART_ROW_PX);
+      const oldest = now - rows * CHART_BUCKET_MS;
+      const tokensOf = kind === "prefill" ? (s) => s.prompt || 0 : (s) => s.completion || 0;
+      const sums = new Map();
+      for (const s of stats) {
+        if (s.ts < oldest || s.ts > now) continue;
+        const key = Math.floor(s.ts / CHART_BUCKET_MS);
+        sums.set(key, (sums.get(key) || 0) + tokensOf(s));
+      }
+      ctx.strokeStyle = "#ececec"; ctx.lineWidth = 1;
+      for (let k = Math.ceil(oldest / 60000); k * 60000 <= now; k += 1) {
+        const y = 12 + Math.round((now - k * 60000) / CHART_BUCKET_MS) * CHART_ROW_PX + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(mirror ? width - 8 : 0, y);
+        ctx.lineTo(mirror ? width : 8, y);
+        ctx.stroke();
+      }
+      if (!sums.size) return;
+      const max = Math.max(1, ...sums.values());
+      ctx.fillStyle = "#52525b";
+      for (const [key, value] of sums) {
+        const y = 12 + Math.floor((now - key * CHART_BUCKET_MS) / CHART_BUCKET_MS) * CHART_ROW_PX;
+        const len = Math.max(2, Math.round((value / max) * (width - 6)));
+        ctx.fillRect(mirror ? width - 2 - len : 2, y, len, 2);
+      }
+      ctx.fillStyle = "#8e8e8e";
+      ctx.textAlign = mirror ? "left" : "right";
+      ctx.fillText(max.toFixed(0) + " tok/10s", mirror ? 2 : width - 2, 10);
+      ctx.textAlign = "left";
+    }
+    function renderChart() {
+      const stats = chartStats();
+      $("statsCount").textContent = stats.length ? t("statsModels", { n: stats.length }) : "";
+      drawChartCell($("prefillCanvas"), stats, "prefill", false);
+      drawChartCell($("genCanvas"), stats, "gen", true);
+    }
+    function attachChartHover(canvas, labelId) {
+      const kind = canvas.id === "prefillCanvas" ? "prefill" : "gen";
+      const tokensOf = kind === "prefill" ? (s) => s.prompt || 0 : (s) => s.completion || 0;
+      canvas.onmousemove = (event) => {
+        const rect = canvas.getBoundingClientRect();
+        const time = Date.now() - (Math.max(0, event.clientY - rect.top - 12) / CHART_ROW_PX) * CHART_BUCKET_MS;
+        const bucket = Math.floor(time / CHART_BUCKET_MS) * CHART_BUCKET_MS;
+        let sum = 0;
+        for (const s of chartStats()) {
+          if (Math.floor(s.ts / CHART_BUCKET_MS) * CHART_BUCKET_MS === bucket) sum += tokensOf(s);
+        }
+        const label = $(labelId);
+        label.textContent = sum
+          ? new Date(bucket).toLocaleTimeString(lang === "cs" ? "cs-CZ" : "en-GB") + " · " + sum
+          : "";
+      };
+      canvas.onmouseleave = () => { $(labelId).textContent = ""; };
+    }
+
+    // ── Logs drawer ───────────────────────────
+
+    // Models whose output the log drawer can show: nodes with `exec` (their
+    // relayed stdout is the log) and an exec-backed home backend.
+    function loggableModels() {
+      const out = [];
+      const walk = (info, prefix) => {
+        if (info.exec && Array.isArray(info.default)) for (const m of info.default) out.push(prefix + m);
+        for (const up of info.upstreams || []) walk(up, prefix + (up.name || "") + "/");
+      };
+      if (!lastTopo) return out;
+      if (lastTopo.homeExec && Array.isArray(lastTopo.default)) out.push(...lastTopo.default);
+      for (const up of lastTopo.upstreams || []) walk(up, (up.name || "") + "/");
+      return out;
+    }
+    function renderLogHead() {
+      const select = $("logModel");
+      const models = loggableModels();
+      select.replaceChildren(...["", ...models].map((id) => {
+        const option = document.createElement("option");
+        option.value = id;
+        option.textContent = id || (lang === "cs" ? "(vše)" : "(all)");
+        return option;
+      }));
+      const active = $("model").value;
+      select.value = models.includes(active) ? active : (models[0] || "");
+    }
+    async function streamLogs() {
+      logController?.abort();
+      logController = new AbortController();
+      const node = $("logLines");
+      node.textContent = "";
+      const model = $("logModel").value;
+      try {
+        const response = await fetch(apiUrl("/trunk/v1/logs" + (model ? "?model=" + encodeURIComponent(model) : "")), {
+          headers: { "Authorization": "Bearer " + token() }, signal: logController.signal,
+        });
+        if (!response.ok) {
+          node.textContent = response.status === 403 ? t("logsLocal") : t("logsUnavailable", { msg: "HTTP " + response.status });
+          return;
+        }
+        const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = "";
+        while (true) {
+          const { value, done } = await reader.read(); if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let boundary;
+          while ((boundary = buffer.indexOf("\n\n")) !== -1) {
+            const part = buffer.slice(0, boundary); buffer = buffer.slice(boundary + 2);
+            for (const line of part.split("\n")) {
+              if (!line.startsWith("data:")) continue;
+              try { node.textContent += JSON.parse(line.slice(5)) + "\n"; } catch {}
+              if ($("logFollow").checked) node.scrollTop = node.scrollHeight;
+            }
+          }
+        }
+      } catch (error) {
+        if (error.name !== "AbortError") node.textContent += t("logsUnavailable", { msg: error.message }) + "\n";
+      }
+    }
+    async function toggleLogs(open) {
+      logsOpen = open ?? !logsOpen;
+      $("logsDrawer").classList.toggle("open", logsOpen);
+      if (logsOpen) { await refreshTopology(true); renderLogHead(); await streamLogs(); }
+      else { logController?.abort(); logController = null; }
+    }
+
+    // ── Wiring ────────────────────────────────
+
+    $("newChatWide2").onclick = newChat;
+    $("chatSearchToggle").onclick = () => {
+      const input = $("chatSearch");
+      input.hidden = !input.hidden;
+      if (!input.hidden) { input.focus(); } else { input.value = ""; renderChats(); }
+    };
+    $("chatSearch").oninput = renderChats;
+    $("chatSearch").onkeydown = (event) => {
+      if (event.key === "Escape") { $("chatSearch").value = ""; $("chatSearch").hidden = true; renderChats(); }
+    };
+    const UI_KEY = "local-model-gateway-chat-ui";
+    function saveUiState() {
+      try { localStorage.setItem(UI_KEY, JSON.stringify({ sidebarHidden: document.body.classList.contains("sidebar-hidden") })); } catch {}
+    }
+    $("collapseSidebar").onclick = () => {
+      if (window.innerWidth <= 760) $("sidebar").classList.remove("open");
+      else document.body.classList.toggle("sidebar-hidden");
+      saveUiState();
+      applyLang();
+    };
+    document.addEventListener("mousedown", (event) => {
+      if (window.innerWidth > 760) return;
+      if (!$("sidebar").classList.contains("open")) return;
+      if (event.target.closest("aside") || event.target.closest("#expandSidebar")) return;
+      $("sidebar").classList.remove("open");
+    });
+    $("expandSidebar").onclick = () => {
+      if (window.innerWidth <= 760) $("sidebar").classList.add("open");
+      else document.body.classList.remove("sidebar-hidden");
+    };
+    $("settingsButton").onclick = () => $("settingsPanel").classList.toggle("open");
+    $("closeSettings").onclick = closeSettings;
+    $("refreshModels").onclick = loadModels;
+    $("testConnection").onclick = testConnection;
+    $("apiKey").onchange = () => { saveApiKey(); if (token()) loadModels(); };
+    $("rememberKey").onchange = saveApiKey;
+    $("apiKey").onkeydown = (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault(); saveApiKey(); loadModels();
+    };
+    $("baseUrl").onchange = () => { saveSettings(); if (token()) loadModels(); else refreshModelState(); };
+    $("model").onchange = () => { saveSettings(); refreshModelState(); applyThinkingToModel(); if (logsOpen) streamLogs(); };
+    $("systemPrompt").onchange = saveSettings;
+    $("temperature").oninput = () => { $("temperatureValue").textContent = $("temperature").value; saveSettings(); };
+    $("language").onchange = () => { saveSettings(); applyLang(); };
+    $("thinkingSetting").onchange = () => {
+      thinkingByModel[$("model").value] = $("thinkingSetting").value;
+      $("thinking").value = $("thinkingSetting").value;
+      saveSettings();
+    };
+    $("thinking").onchange = () => {
+      thinkingByModel[$("model").value] = $("thinking").value;
+      $("thinkingSetting").value = $("thinking").value;
+      saveSettings();
+    };
+    $("webSearch").onchange = saveSettings;
+    $("webNews").onchange = saveSettings;
+    $("webWiki").onchange = saveSettings;
+    $("exportChat").onclick = exportChat;
+    $("statsToggle").onclick = () => {
+      document.body.classList.toggle("no-charts");
+      renderChart();
+    };
+    attachChartHover($("prefillCanvas"), "prefillHover");
+    attachChartHover($("genCanvas"), "genHover");
+    let topoTimer = null;
+    function topoIcon(info) {
+      const NS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(NS, "svg");
+      const path = document.createElementNS(NS, "path");
+      svg.setAttribute("viewBox", "0 0 16 16");
+      svg.setAttribute("width", "11");
+      svg.setAttribute("height", "11");
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("class", "topo-icon");
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "currentColor");
+      path.setAttribute("stroke-width", "1.4");
+      path.setAttribute("stroke-linecap", "round");
+      const isTrunk = info.kind === "gateway" || info.node?.kind === "gateway" || (info.kind == null && Array.isArray(info.upstreams));
+      path.setAttribute("d", isTrunk
+        ? "M6 1.5h4v3H6zM1.5 11.5h4v3h-4zM10.5 11.5h4v3h-4zM8 4.5V8M3.5 11.5V8h9v3.5"
+        : "M2.5 3.5h11v9h-11zM2.5 7h11M4.5 5.2h.01M4.5 9.8h.01");
+      svg.append(path);
+      return svg;
+    }
+    function topoNode(info) {
+      const ul = document.createElement("ul");
+      const li = document.createElement("li");
+      const row = document.createElement("div");
+      row.className = "topo-row";
+      const node = document.createElement("span");
+      node.className = "topo-node st-" + (info.state || info.node?.state || "untested");
+      const addr = info.node?.host ? info.node.host + ":" + (info.node.port ?? "?") : (info.url || "?").replace(/^https?:\/\//, "");
+      const label = info.name || info.node?.name;
+      const gateway = info.kind === "gateway" || info.node?.kind === "gateway";
+      node.append(topoIcon(info));
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = label || addr;
+      node.append(nameSpan);
+      if (label) {
+        const addrSpan = document.createElement("span");
+        addrSpan.className = "topo-addr";
+        addrSpan.textContent = addr;
+        node.append(addrSpan);
+      }
+      row.append(node);
+      const memInfo = info.memory || info.node?.memory;
+      if (memInfo?.vram_total_mib || memInfo?.ram_total_mib) {
+        const mem = document.createElement("span");
+        mem.className = "topo-mem";
+        const parts = [];
+        if (memInfo.vram_total_mib) parts.push("VRAM " + (memInfo.vram_used_mib / 1024).toFixed(1) + "/" + (memInfo.vram_total_mib / 1024).toFixed(1) + " GiB");
+        if (memInfo.ram_total_mib) parts.push("RAM " + (memInfo.ram_used_mib / 1024).toFixed(1) + "/" + (memInfo.ram_total_mib / 1024).toFixed(1) + " GiB");
+        mem.textContent = parts.join(" \u00b7 ");
+        row.append(mem);
+      }
+      li.append(row);
+      const models = info.default || [];
+      if (models.length) {
+        const mwrap = document.createElement("div");
+        mwrap.className = "topo-models";
+        for (const model of models) {
+          const line = document.createElement("span");
+          line.className = "topo-model" + (gateway ? " loaded" : "");
+          line.textContent = model;
+          mwrap.append(line);
+        }
+        li.append(mwrap);
+      } else if (info.homeState === "down") {
+        const none = document.createElement("div");
+        none.className = "topo-empty topo-down";
+        none.textContent = t("topoHomeDown");
+        li.append(none);
+      } else {
+        const none = document.createElement("div");
+        none.className = "topo-empty";
+        none.textContent = t("topoLocal");
+        li.append(none);
+      }
+      if (info.error) {
+        const err = document.createElement("div");
+        err.className = "topo-error";
+        err.title = info.error;
+        err.textContent = info.error;
+        li.append(err);
+      }
+      for (const up of info.upstreams || []) {
+        li.append(topoNode(up));
+      }
+      ul.append(li);
+      return ul;
+    }
+    let topoBusy = false;
+    let lastTopo = null;
+    async function refreshTopology(force) {
+      const panel = $("topoPanel");
+      if ((!panel.classList.contains("open") && !force) || topoBusy) return;
+      topoBusy = true;
+      try {
+        const response = await fetch(apiUrl("/trunk/v1/topology"), { headers: headers() });
+        if (!response.ok) {
+          if (panel.classList.contains("open")) panel.textContent = t("modelsFailed", { msg: "HTTP " + response.status });
+          return;
+        }
+        const data = await response.json();
+        lastTopo = data;
+        if (panel.classList.contains("open")) panel.replaceChildren(topoNode(data));
+        if (logsOpen) renderLogHead();
+      } catch (error) {
+        if (panel.classList.contains("open")) panel.textContent = t("modelsFailed", { msg: error.message });
+      }
+      finally { topoBusy = false; }
+    }
+    $("topoToggle").onclick = () => {
+      const panel = $("topoPanel");
+      panel.classList.toggle("open");
+      if (topoTimer) { clearInterval(topoTimer); topoTimer = null; }
+      if (panel.classList.contains("open")) { refreshTopology(); topoTimer = setInterval(refreshTopology, 5000); }
+    };
+    $("logsToggle").onclick = () => toggleLogs();
+    $("logsClose").onclick = () => toggleLogs(false);
+    $("logModel").onchange = streamLogs;
+    $("logClear").onclick = () => { $("logLines").textContent = ""; };
+    window.addEventListener("resize", renderChart);
+    window.addEventListener("resize", () => { if (!$("modelPop").hidden) closeModelPop(); });
+    $("clearChats").onclick = async () => {
+      if (!confirm(t("deleteConfirm"))) return;
+      try { await clearAllChats(); chats = []; currentId = null; pendingAttachments = []; renderAttachments(); await newChat(); }
+      catch (error) { status(error.message); }
+    };
+    $("attach").onclick = () => $("fileInput").click();
+    $("fileInput").onchange = async () => { await addFiles([...$("fileInput").files]); $("fileInput").value = ""; };
+    $("composer").onsubmit = send;
+    $("stop").onclick = () => { for (const stream of [...activeStreams]) stream.controller.abort(); };
+    function autosizeInput() {
+      const scroll = document.querySelector(".chat-scroll");
+      const atBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
+      const el = $("input");
+      el.style.height = "auto";
+      el.style.height = Math.min(el.scrollHeight, Math.round(window.innerHeight * 0.4)) + "px";
+      if (atBottom) scroll.scrollTop = scroll.scrollHeight;
+    }
+    $("input").addEventListener("input", autosizeInput);
+    $("input").onkeydown = (event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); send(event); } };
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      if (event.target.matches("input,textarea,select")) return;
+      if ($("settingsPanel").classList.contains("open")) { closeSettings(); return; }
+      if (logsOpen) toggleLogs(false);
+    });
+    document.addEventListener("paste", async (event) => {
+      const files = [...(event.clipboardData?.items || [])].filter((item) => item.kind === "file").map((item) => item.getAsFile()).filter(Boolean);
+      if (files.length) { event.preventDefault(); await addFiles(files); }
+    });
+    (async () => {
+      const rememberedKey = localStorage.getItem(REMEMBERED_KEY) || "";
+      $("rememberKey").checked = Boolean(rememberedKey);
+      $("apiKey").value = sessionStorage.getItem(SESSION_KEY) || rememberedKey;
+      loadSettings();
+      try {
+        const ui = JSON.parse(localStorage.getItem(UI_KEY) || "{}");
+        if (ui.sidebarHidden && window.innerWidth > 760) document.body.classList.add("sidebar-hidden");
+      } catch {}
+      applyLang();
+      applyThinkingToModel();
+      renderChart();
+      setInterval(renderChart, 1000);
+      setInterval(refreshModelState, 5000);
+      try {
+        chats = allChats(); currentId = chats[0]?.id || null;
+        if (!currentId) await newChat(); else render();
+        if (!localStorage.getItem(SETTINGS_SEEN_KEY)) { openSettings(); localStorage.setItem(SETTINGS_SEEN_KEY, "1"); }
+        if (token()) loadModels(); else refreshModelState();
+      } catch (error) { status(error.message); }
+    })();
+  </script>
+</body>
+</html>

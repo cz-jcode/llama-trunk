@@ -1,0 +1,8 @@
+llama-trunk
+Copyright (c) 2026 cz.jcode
+
+This product includes software developed as part of llama-trunk, which
+incorporates code derived from llama-switch (https://github.com/sukarn-m/
+llama-switch), Copyright (c) 2026 Sukarn, used under the MIT License.
+See LICENSE for the cz.jcode MIT terms; the llama-switch MIT copyright
+and permission notice are preserved in the derived source files.

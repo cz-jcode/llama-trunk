@@ -1,0 +1,12 @@
+bin/
+.build/
+dist/
+.tls/
+*.pem
+config.yaml
+generated/
+proposed/
+vram-cache.json
+*.log
+.idea/
+__pycache__/

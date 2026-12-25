@@ -1,0 +1,93 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cz-jcode.github.io/llama-trunk/config.schema.json",
+  "title": "llama-trunk configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["server", "topologies"],
+  "properties": {
+    "description": {
+      "type": "string",
+      "description": "Precise statement of what this deployment is; reported by GET /trunk/v1/status."
+    },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host": { "type": "string", "description": "Bind address. Default 0.0.0.0." },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "api_key": { "type": "string", "description": "Single client token; empty disables auth." },
+        "tls_cert": { "type": "string" },
+        "tls_key": { "type": "string" },
+        "cors_allow_origins": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Exact origins, or the special entries *, none, localhost."
+        },
+        "cors_allow_credentials": { "type": "boolean" },
+        "cors_preflight_max_age": { "type": "integer", "minimum": 0 },
+        "forward_paths": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^/" },
+          "description": "Overrides the built-in inference path allow-list."
+        }
+      }
+    },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "description": "Toggle the chat UI. Default true." },
+        "html": { "type": "string", "description": "Path to chat.html." },
+        "assets": { "type": "string", "description": "Directory with vendor/ chat assets." }
+      }
+    },
+    "topologies": {
+      "type": "object",
+      "description": "One machine's network shape per name; selected by $TOPOLOGY (default main).",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "anyOf": [
+          { "required": ["default"] },
+          { "required": ["nodes"] }
+        ],
+        "properties": {
+          "default": {
+            "$ref": "#/definitions/node",
+            "description": "Optional home backend; its models are served bare (no prefix)."
+          },
+          "nodes": {
+            "type": "array",
+            "items": { "$ref": "#/definitions/node" },
+            "description": "Chained upstreams; models namespaced <name>/<model>."
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[^/]+$", "description": "Model prefix for upstream nodes (required there); optional for default." },
+        "url": { "type": "string", "pattern": "^https?://" },
+        "api_key": { "type": "string" },
+        "exec": {
+          "description": "Executable (binary or script) that runs this node. The router spawns it at start, relays its output to the log, and kills the tree on shutdown. Optional — without it the node is a remote server reached by url. A string runs via sh -c (shell parses args); a list is exec'd directly.",
+          "oneOf": [
+            { "type": "string" },
+            { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+          ]
+        },
+        "retries": { "type": "integer", "minimum": 0, "description": "Restarts of an exec process after it exits (crash); 0 = no restart." },
+        "ca_file": { "type": "string", "description": "PEM bundle of extra trusted roots (private CA), added to system roots." },
+        "cache_seconds": { "type": "integer", "minimum": 0 },
+        "timeout_seconds": { "type": "integer", "minimum": 0 },
+        "insecure": { "type": "boolean", "description": "Skip TLS certificate verification." }
+      }
+    }
+  }
+}

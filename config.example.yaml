@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=config.schema.json
+# llama-trunk configuration.
+#
+# A config holds one or more topologies; a process selects one with the
+# TOPOLOGY environment variable (default "main"). You can share one config
+# across machines (each picks its topology) or keep per-machine configs —
+# either works. Copy to config.yaml and adjust; config.yaml (and .tls/,
+# *.pem) are gitignored — only this example is tracked.
+#
+# The router is a thin front: it owns the public surface and routes
+# inference; model lifecycle lives in the home backend (the switch), never
+# here. A topology has an optional `default` home backend (its models are
+# served bare — "here") plus `nodes`: chained upstreams whose models are
+# namespaced "<name>/<model>". Nodes can chain (a gateway node may chain
+# further), so `default` never appears inside a chain. Any node may carry an
+# `exec` — the executable (binary or script) that runs it; the router spawns
+# it at start, relays its output to the log, and kills the tree on shutdown.
+# `retries` (default 0) restarts an exec process after a crash.
+# A node without `exec` is a remote server reached by `url` only.
+
+# Precise statement of what this deployment is, reported by
+# GET /trunk/v1/status.
+description: >
+  Single-node llama-trunk: a thin OpenAI-compatible router front in front of
+  a local model switch. Public surface is HTTPS with one client token and an
+  optional chat UI; inference routes to the home switch (loopback, bare
+  model ids) and to chained gateways / plain v1 servers ("<node>/" prefix).
+  Nodes chain. The router holds no model lifecycle.
+
+server:
+  host: 0.0.0.0
+  port: 18080
+  api_key: $LLAMA_TRUNK_TOKEN        # the single client token
+  tls_cert: .tls/cert.pem            # optional; cert+key together
+  tls_key: .tls/key.pem
+  cors_allow_origins:
+    - localhost
+
+ui:
+  enabled: true                      # toggle the chat UI on/off
+  html: chat/chat.html
+  assets: chat/assets
+
+topologies:
+  main:
+    default:                         # optional home backend (logs source)
+      url: http://127.0.0.1:8080
+      api_key: $SWITCH_TOKEN
+      # exec: /path/to/llama-switch  # router spawns it (binary or script)
+    nodes:                           # chained upstreams
+      - name: rtx3080                # chained gateway
+        url: https://192.168.68.81:18080
+        api_key: $CHILD_GATEWAY_rtx3080_TOKEN
+        insecure: true               # skip TLS verification (self-signed)
+      - name: m5pro                  # chained plain v1 metal, no gateway
+        url: http://192.168.68.92:8080
+        api_key: $CHILD_GATEWAY_m5pro_TOKEN
+        # ca_file: /path/to/private-ca.pem   # trusted CA on top of system roots
+      - name: indexer                # local CPU node: router spawns it here
+        url: http://127.0.0.1:8090
+        api_key: $INDEXER_TOKEN
+        exec: [/path/to/indexer, --port, "8090"]   # argv list, exec'd directly
+  rtx3080:
+    default:
+      url: http://127.0.0.1:8080
+      api_key: $SWITCH_TOKEN
