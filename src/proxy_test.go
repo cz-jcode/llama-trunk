@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func boolPtr(b bool) *bool { return &b }
@@ -60,6 +62,57 @@ func TestCatalogMergeAndKind(t *testing.T) {
 	}
 }
 
+func TestCatalogFetchesNodesConcurrently(t *testing.T) {
+	firstStarted := make(chan struct{})
+	secondStarted := make(chan struct{})
+	overlapped := make(chan struct{})
+	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(firstStarted)
+		timer := time.NewTimer(time.Second)
+		defer timer.Stop()
+		select {
+		case <-secondStarted:
+			close(overlapped)
+		case <-timer.C:
+		case <-r.Context().Done():
+			return
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer failing.Close()
+	healthy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-firstStarted:
+			close(secondStarted)
+			_, _ = w.Write([]byte(`{"data":[{"id":"model","via":"default"}]}`))
+		case <-r.Context().Done():
+		}
+	}))
+	defer healthy.Close()
+	ps := newTestProxy(t, &Config{
+		Server: ServerConfig{Port: 1},
+		Nodes: []UpstreamConfig{
+			{Name: "failing", URL: failing.URL, TimeoutSeconds: 2},
+			{Name: "healthy", URL: healthy.URL},
+		},
+	})
+	rec := doReq(t, ps, http.MethodGet, "/v1/models", "", nil)
+	select {
+	case <-overlapped:
+	default:
+		t.Fatal("the failing node timed out before the healthy node was queried")
+	}
+	var catalog struct {
+		Data []struct{ ID string }
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &catalog); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK || len(catalog.Data) != 1 || catalog.Data[0].ID != "healthy/model" {
+		t.Fatalf("unexpected catalog: HTTP %d, %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestAuthGatesAndUIFree(t *testing.T) {
 	cfg, _, _ := baseCfg(t)
 	ps := newTestProxy(t, cfg)
@@ -95,6 +148,36 @@ func TestInferenceRouting(t *testing.T) {
 	}
 }
 
+func TestForwardReplacesClientCredentials(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  string
+		want string
+	}{
+		{name: "with upstream key", key: "backend-token", want: "Bearer backend-token"},
+		{name: "without upstream key"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if len(r.Header.Values("X-Api-Key")) != 0 || r.Header.Get("Authorization") != tc.want {
+					t.Error("upstream received unexpected authentication headers")
+				}
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			defer node.Close()
+			ps := newTestProxy(t, &Config{
+				Server: ServerConfig{Port: 1, APIKey: "client-token"},
+				Nodes:  []UpstreamConfig{{Name: "up", URL: node.URL, APIKey: tc.key}},
+			})
+			rec := doReq(t, ps, http.MethodPost, "/v1/chat/completions",
+				`{"model":"up/model"}`, map[string]string{"X-Api-Key": "client-token"})
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("unexpected status: HTTP %d, %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
 func TestTrunkStatusAndTopology(t *testing.T) {
 	cfg, _, _ := baseCfg(t)
 	cfg.Description = "test setup"
@@ -125,6 +208,50 @@ func TestTrunkStatusAndTopology(t *testing.T) {
 	up := ups[0].(map[string]any)
 	if up["kind"] != "v1" || up["error"] != nil {
 		t.Errorf("v1 node topology = %v", up)
+	}
+}
+
+func TestLogsRequireTopologyOptIn(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/admin/logs" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: \"test log\"\n\n"))
+	}))
+	defer backend.Close()
+
+	for _, tc := range []struct {
+		name    string
+		enabled bool
+		token   string
+		want    int
+	}{
+		{name: "disabled", token: "secret", want: http.StatusNotFound},
+		{name: "enabled without token", enabled: true, want: http.StatusUnauthorized},
+		{name: "enabled with token", enabled: true, token: "secret", want: http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ps := newTestProxy(t, &Config{
+				Server:     ServerConfig{Port: 1, APIKey: "secret"},
+				Default:    &UpstreamConfig{URL: backend.URL},
+				ExportLogs: tc.enabled,
+			})
+			req := httptest.NewRequest(http.MethodGet, "/trunk/v1/logs", nil)
+			req.RemoteAddr = "127.0.0.1:12345"
+			if tc.token != "" {
+				req.Header.Set("Authorization", "Bearer "+tc.token)
+			}
+			rec := httptest.NewRecorder()
+			ps.handle(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("got HTTP %d, want %d: %s", rec.Code, tc.want, rec.Body.String())
+			}
+			if tc.want == http.StatusOK && rec.Body.String() != "data: \"test log\"\n\n" {
+				t.Fatalf("unexpected log stream: %q", rec.Body.String())
+			}
+		})
 	}
 }
 

@@ -43,6 +43,7 @@ ui:
 
 topologies:
   main:
+    export_logs: false              # set true to expose /trunk/v1/logs on the local network
     default:                         # optional home backend (logs source)
       url: http://127.0.0.1:8080
       api_key: $SWITCH_TOKEN
@@ -61,6 +62,7 @@ topologies:
         api_key: $INDEXER_TOKEN
         exec: [/path/to/indexer, --port, "8090"]   # argv list, exec'd directly
   rtx3080:
+    export_logs: false              # enable here too to serve logs to a parent trunk
     default:
       url: http://127.0.0.1:8080
       api_key: $SWITCH_TOKEN

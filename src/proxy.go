@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -477,11 +478,15 @@ func (ps *ProxyServer) nodeError(w http.ResponseWriter, modelID string) {
 
 // handleLogs relays the home backend's (local) log stream. The model logs
 // live in the home switch, not the thin router, so the router proxies its
-// /admin/logs SSE through. The switch sees the router as a local peer; only
-// local clients may ask the router for logs.
+// /admin/logs SSE through. The endpoint must be enabled in the topology,
+// and only loopback or directly connected subnet peers may use it.
 func (ps *ProxyServer) handleLogs(w http.ResponseWriter, r *http.Request) {
+	if !ps.cfg.ExportLogs {
+		writeJSONError(w, http.StatusNotFound, "logs are disabled for this topology")
+		return
+	}
 	if !isLocalPeer(r) {
-		writeJSONError(w, http.StatusForbidden, "logs are available from this machine only")
+		writeJSONError(w, http.StatusForbidden, "logs are available to local network peers only")
 		return
 	}
 	if ps.cfg.Default == nil {
@@ -556,14 +561,34 @@ func upstreamDepth(r *http.Request) int {
 	return depth
 }
 
-// catalogEntries merges the home backend's catalog (bare ids) with every
-// node's catalog (namespaced "<node>/<id>"). Node names are unique, so
-// prefixed ids cannot collide; an unreachable node contributes nothing.
+// catalogEntries fetches catalogs concurrently and merges them in config
+// order, with the home backend first. Failed fetches contribute no models.
 func (ps *ProxyServer) catalogEntries(ctx context.Context, taken map[string]bool, senderDepth int) []map[string]any {
+	type catalog struct {
+		models []map[string]any
+		kind   string
+		err    string
+	}
+	var home catalog
+	nodes := make([]catalog, len(ps.cfg.Nodes))
+	var fetches sync.WaitGroup
+	fetch := func(node *UpstreamConfig, result *catalog) {
+		fetches.Go(func() {
+			result.models, result.kind, result.err = ps.ups.Models(ctx, node, senderDepth)
+		})
+	}
+	if ps.cfg.Default != nil {
+		fetch(ps.cfg.Default, &home)
+	}
+	for i := range ps.cfg.Nodes {
+		fetch(&ps.cfg.Nodes[i], &nodes[i])
+	}
+	fetches.Wait()
+
 	var out []map[string]any
 	// Home backend: bare ids, via "default".
 	if ps.cfg.Default != nil {
-		models, kind, err := ps.ups.Models(ctx, ps.cfg.Default, senderDepth)
+		models, kind, err := home.models, home.kind, home.err
 		if err != "" {
 			ps.logger.Printf("default: %s", err)
 		} else {
@@ -588,7 +613,7 @@ func (ps *ProxyServer) catalogEntries(ctx context.Context, taken map[string]bool
 	}
 	for i := range ps.cfg.Nodes {
 		n := &ps.cfg.Nodes[i]
-		models, kind, err := ps.ups.Models(ctx, n, senderDepth)
+		models, kind, err := nodes[i].models, nodes[i].kind, nodes[i].err
 		if err != "" {
 			ps.logger.Printf("node %s: %s", n.Name, err)
 			continue

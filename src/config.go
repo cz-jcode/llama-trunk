@@ -30,11 +30,11 @@ type Config struct {
 	// GET /trunk/v1/status.
 	Description string `yaml:"description"`
 
-	// Resolved at load: the active topology name, its optional home backend
-	// and its chained nodes.
-	Topology string           `yaml:"-"`
-	Default  *UpstreamConfig  `yaml:"-"`
-	Nodes    []UpstreamConfig `yaml:"-"`
+	// Resolved at load from the active topology.
+	Topology   string           `yaml:"-"`
+	Default    *UpstreamConfig  `yaml:"-"`
+	Nodes      []UpstreamConfig `yaml:"-"`
+	ExportLogs bool             `yaml:"-"`
 }
 
 // Topology is one machine's network shape. Default is the optional home
@@ -43,6 +43,8 @@ type Config struct {
 type Topology struct {
 	Default *UpstreamConfig  `yaml:"default"`
 	Nodes   []UpstreamConfig `yaml:"nodes"`
+	// ExportLogs exposes /trunk/v1/logs (disabled by default).
+	ExportLogs bool `yaml:"export_logs"`
 }
 
 type ServerConfig struct {
@@ -188,6 +190,7 @@ func (c *Config) resolveTopology() error {
 		c.Topology = name
 		c.Default = t.Default
 		c.Nodes = t.Nodes
+		c.ExportLogs = t.ExportLogs
 		return nil
 	}
 	if len(c.Topologies) == 1 {
@@ -195,6 +198,7 @@ func (c *Config) resolveTopology() error {
 			c.Topology = k
 			c.Default = t.Default
 			c.Nodes = t.Nodes
+			c.ExportLogs = t.ExportLogs
 			return nil
 		}
 	}

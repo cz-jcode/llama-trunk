@@ -127,8 +127,8 @@ const maxNodeDepth = 6
 
 // Models returns a node's catalog and its detected kind, cached for
 // cache_seconds (default 5). The last return value is a human-readable
-// error; on error the list is empty. An unreachable node never blocks the
-// rest of the catalog.
+// error; on error the list is empty. The node's timeout covers the catalog
+// request and any follow-up topology probes for kind detection.
 func (um *UpstreamManager) Models(ctx context.Context, up *UpstreamConfig, senderDepth int) ([]map[string]any, string, string) {
 	if senderDepth+1 > maxNodeDepth {
 		return nil, "", fmt.Sprintf("node chain too deep (max %d)", maxNodeDepth)
@@ -185,7 +185,7 @@ func (um *UpstreamManager) Models(ctx context.Context, up *UpstreamConfig, sende
 		um.store(up.Name, nil, "", "bad catalog JSON")
 		return nil, "", "bad catalog JSON"
 	}
-	kind := um.detectKind(ctx, up, senderDepth, parsed.Data)
+	kind := um.detectKind(fetchCtx, up, senderDepth, parsed.Data)
 	um.store(up.Name, parsed.Data, kind, "")
 	return parsed.Data, kind, ""
 }
@@ -306,7 +306,8 @@ func (um *UpstreamManager) Forward(w http.ResponseWriter, r *http.Request, up *U
 	for name, values := range r.Header {
 		// Origin/Referer are browser-only: a chained router would run its own
 		// CSRF check against the *client's* origin and reject the hop.
-		if isHopByHop(name) || strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "Host") ||
+		if isHopByHop(name) || strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "X-Api-Key") ||
+			strings.EqualFold(name, "Host") ||
 			strings.EqualFold(name, "Origin") || strings.EqualFold(name, "Referer") {
 			continue
 		}

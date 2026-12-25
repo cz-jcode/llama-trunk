@@ -53,6 +53,11 @@
           { "required": ["nodes"] }
         ],
         "properties": {
+          "export_logs": {
+            "type": "boolean",
+            "default": false,
+            "description": "Enable /trunk/v1/logs for loopback and directly connected subnet peers."
+          },
           "default": {
             "$ref": "#/definitions/node",
             "description": "Optional home backend; its models are served bare (no prefix)."

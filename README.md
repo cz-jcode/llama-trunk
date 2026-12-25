@@ -31,8 +31,7 @@ client → llama-trunk ─┬─ default (home switch)
 Models are namespaced `<node>/<model>`, so a chain stays unambiguous and each
 hop strips one prefix. Chains are depth-bounded (`X-Upstream-Depth`, cap 6) so
 a cycle cannot recurse forever. Nodes are auto-detected as a **gateway**
-(answers `/v1/topology`) or a **plain v1** server; both proxy the same way and
-an unreachable node never blocks the rest.
+(answers `/v1/topology`) or a **plain v1** server; both proxy the same way.
 
 ## Topologies
 
@@ -69,17 +68,23 @@ load/unload stays in the backend.
 | `/` | chat UI (toggle with `ui.enabled`) |
 | `/chat/vendor/*` | chat UI assets (pdf.js) |
 | `/v1/*` | OpenAI-compatible inference (`/v1/models`, `/v1/chat/completions`, …) |
-| `/trunk/v1/*` | llama-trunk REST API (read-only): `status`, `topology`, `loaded`, `logs` (relayed from the home node's `/admin/logs`), `health` |
+| `/trunk/v1/*` | llama-trunk REST API (read-only): `status`, `topology`, `loaded`, `logs` (opt-in), `health` |
 | `/health` | liveness (no auth) |
 
 `/v1` stays pure OpenAI. Management lives under the versioned `/trunk/v1`.
+
+Set `export_logs: true` in the active topology to expose `/trunk/v1/logs`.
+The endpoint is off by default. When enabled, it accepts loopback and directly
+connected subnet peers and requires the client token if configured. Enable it
+on each trunk in the path when relaying logs through chained trunks.
 
 ## Routing
 
 - A **bare** id goes to the home backend (`default`); its models are listed bare.
 - `<node>/<model>` goes to that node, prefix stripped per hop.
 - A bare id with no `default`, or an unknown node → 400.
-- An unreachable node contributes nothing and never blocks the catalog.
+- Catalogs are fetched concurrently. An unreachable node contributes no
+  models, and its timeout runs alongside the other fetches.
 
 ## Build & run
 

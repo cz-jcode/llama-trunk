@@ -40,6 +40,9 @@ topologies:
 	if cfg.UI.enabled() {
 		t.Error("ui should be disabled")
 	}
+	if cfg.ExportLogs {
+		t.Error("logs should be disabled by default")
+	}
 	// Single topology → used even though $TOPOLOGY is unset (defaults to main).
 	if cfg.Topology != "only" {
 		t.Errorf("topology = %q, want only", cfg.Topology)
@@ -59,7 +62,7 @@ func TestConfigProfileSelection(t *testing.T) {
 server: {port: 1}
 topologies:
   master: {nodes: [{name: a, url: "http://a"}]}
-  rtx: {nodes: [{name: b, url: "http://b"}]}
+  rtx: {export_logs: true, nodes: [{name: b, url: "http://b"}]}
 `), 0o600)
 	t.Setenv("TOPOLOGY", "rtx")
 	cfg, err := LoadConfig(path)
@@ -68,6 +71,17 @@ topologies:
 	}
 	if cfg.Topology != "rtx" || cfg.Nodes[0].Name != "b" {
 		t.Errorf("topology = %q nodes = %+v", cfg.Topology, cfg.Nodes)
+	}
+	if !cfg.ExportLogs {
+		t.Error("logs should be enabled in the selected topology")
+	}
+	t.Setenv("TOPOLOGY", "master")
+	cfg, err = LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ExportLogs {
+		t.Error("enabling logs in rtx should not enable them in master")
 	}
 	t.Setenv("TOPOLOGY", "nope")
 	if _, err := LoadConfig(path); err == nil {
