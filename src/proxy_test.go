@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -145,6 +148,86 @@ func TestInferenceRouting(t *testing.T) {
 	// unknown node → 400
 	if rec4 := doReq(t, ps, http.MethodPost, "/v1/chat/completions", `{"model":"nope/x"}`, h); rec4.Code != http.StatusBadRequest {
 		t.Errorf("unknown node = %d", rec4.Code)
+	}
+}
+
+func TestMultipartTranscriptionRouting(t *testing.T) {
+	audio := []byte{0x00, 0x7f, 0xff, '\r', '\n'}
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			t.Errorf("backend could not parse multipart request: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		defer r.MultipartForm.RemoveAll()
+		if got := r.FormValue("model"); got != "transcriber" {
+			t.Errorf("backend model = %q, want transcriber", got)
+		}
+		if got := r.FormValue("language"); got != "cs" {
+			t.Errorf("backend language = %q, want cs", got)
+		}
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			t.Errorf("backend could not read audio file: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		defer file.Close()
+		got, err := io.ReadAll(file)
+		if err != nil || !bytes.Equal(got, audio) || header.Filename != "audio.wav" {
+			t.Errorf("backend received unexpected audio upload: filename %q, bytes %x, error %v", header.Filename, got, err)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer backend.Close()
+
+	child := newTestProxy(t, &Config{
+		Server: ServerConfig{Port: 1},
+		Nodes:  []UpstreamConfig{{Name: "audio", URL: backend.URL}},
+	})
+	childServer := httptest.NewServer(http.HandlerFunc(child.handle))
+	defer childServer.Close()
+	router := newTestProxy(t, &Config{
+		Server:  ServerConfig{Port: 1},
+		Default: &UpstreamConfig{URL: backend.URL},
+		Nodes:   []UpstreamConfig{{Name: "child", URL: childServer.URL}},
+	})
+
+	for _, tc := range []struct {
+		path  string
+		model string
+		want  int
+	}{
+		{"/v1/audio/transcriptions", "transcriber", http.StatusNoContent},
+		{"/audio/transcriptions", "child/audio/transcriber", http.StatusNoContent},
+		{"/v1/audio/transcriptions", "", http.StatusBadRequest},
+	} {
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		file, err := writer.CreateFormFile("file", "audio.wav")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write(audio); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.WriteField("language", "cs"); err != nil {
+			t.Fatal(err)
+		}
+		if tc.model != "" {
+			if err := writer.WriteField("model", tc.model); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		rec := doReq(t, router, http.MethodPost, tc.path, body.String(), map[string]string{
+			"Content-Type": writer.FormDataContentType(),
+		})
+		if rec.Code != tc.want {
+			t.Errorf("%s model %q: got HTTP %d, want %d: %s", tc.path, tc.model, rec.Code, tc.want, rec.Body.String())
+		}
 	}
 }
 
