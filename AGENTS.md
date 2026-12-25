@@ -5,7 +5,7 @@ Guidance for AI coding agents working in this repo.
 ## What this is
 
 `llama-trunk` is a **thin OpenAI-compatible router front**: one Go binary, no
-subpackages, single dependency (`gopkg.in/yaml.v3`). It owns the public
+subpackages, single dependency (`go.yaml.in/yaml/v3`). It owns the public
 surface (HTTPS, one client token, CORS, chat UI) and routes inference to a
 **local backend** (the model switch) and **chained upstreams**. It holds **no
 model lifecycle** — load/unload, VRAM, switching stay in the local backend.
@@ -32,7 +32,8 @@ backend.
 ## Conventions
 
 - **Single package in `src/`.** No subpackages; one file per concern.
-- **Go 1.26**, stdlib + `yaml.v3` only. No new dependencies without reason.
+- **Go 1.26** (see `go.mod` for the patch version), stdlib + YAML v3 only.
+  No new dependencies without reason.
 - **All English**: code, comments, README, config, commit messages.
 - **No *model* lifecycle in the router.** Never add load/unload/VRAM logic
   here; the router forwards to the local backend, which owns model lifecycle.

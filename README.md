@@ -96,7 +96,8 @@ TOPOLOGY=main ./start.sh   # runs the router for that topology; SWITCH_START als
 ```
 
 `start.sh` is the shared launcher: it runs `llama-trunk` and, if `SWITCH_START`
-is set, the home switch alongside (killed together). Requires Go 1.26.
+is set, the home switch alongside (killed together). See `go.mod` for the
+minimum Go version used by CI.
 
 ### Platforms
 
