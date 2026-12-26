@@ -2,125 +2,190 @@
 
 [![CI](https://github.com/cz-jcode/llama-trunk/actions/workflows/ci.yml/badge.svg)](https://github.com/cz-jcode/llama-trunk/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/cz-jcode/llama-trunk/actions/workflows/codeql.yml/badge.svg)](https://github.com/cz-jcode/llama-trunk/actions/workflows/codeql.yml)
+[![Codacy grade](https://app.codacy.com/project/badge/Grade/dbe4f50956e44526aeb1167e957c1c1d)](https://app.codacy.com/gh/cz-jcode/llama-trunk/)
 [![Dependency licenses](https://github.com/cz-jcode/llama-trunk/actions/workflows/dependency-licenses.yml/badge.svg)](https://github.com/cz-jcode/llama-trunk/actions/workflows/dependency-licenses.yml)
 [![Dependabot](https://img.shields.io/badge/dependabot-active-blue?logo=dependabot)](https://github.com/cz-jcode/llama-trunk/network/updates)
 [![Release](https://img.shields.io/github/v/release/cz-jcode/llama-trunk)](https://github.com/cz-jcode/llama-trunk/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A lightweight, thin OpenAI-compatible **router front**. It owns the public
-surface — HTTPS, one client token, CORS, and an optional chat UI — and routes
-inference to **nodes**. It holds no model lifecycle: loading/unloading models,
-VRAM budgeting and switching stay in the home backend (the switch), never here.
+llama-trunk is a lightweight, self-hosted gateway that gives your inference
+servers one OpenAI-compatible endpoint. Use it with an existing API client or
+open the built-in chat UI in your browser. The gateway handles HTTPS, CORS, and
+an optional client token. Each backend manages its own models and GPU memory.
 
-The router does not care what runs behind it. Every node is just an OpenAI v1
-endpoint; the home node is whatever switch you point it at (llama-switch
-today) and can be swapped without touching the router.
+## How routing works
 
-## You can chain
-
-Nodes chain. A topology's `default` is the **home** backend (the local switch);
-`nodes` are **upstream** nodes — other gateways or plain v1 servers. An upstream
-may itself be a gateway that chains further, so the tree grows:
-
-```
-client → llama-trunk ─┬─ default (home switch)
-                      ├─ rtx3080 (gateway) ── its own upstreams …
-                      └─ m5pro  (plain v1)
+```mermaid
+graph LR
+    accTitle: Request routing through llama-trunk
+    accDescr: A client connects to llama-trunk, which routes requests to a home backend, a standalone server, or another gateway.
+    client["API client or chat UI"] --> trunk["llama-trunk"]
+    trunk -->|llama| home["Home backend"]
+    trunk -->|embed| metal["m5pro: OpenAI-compatible server"]
+    trunk -->|speech/whisper| gpu["rtx3080: llama-trunk"]
+    gpu -->|whisper| speech["speech: transcription server"]
 ```
 
-Models are namespaced `<node>/<model>`, so a chain stays unambiguous and each
-hop strips one prefix. Chains are depth-bounded (`X-Upstream-Depth`, cap 6) so
-a cycle cannot recurse forever. Nodes are auto-detected as a **gateway**
-(answers `/v1/topology`) or a **plain v1** server; both proxy the same way.
+A model ID without a node prefix, such as `llama`, goes to the home backend
+(`default`). A model ID like `m5pro/embed` goes to the node named `m5pro`,
+which receives `embed`. You can chain gateways the same way. A request for
+`rtx3080/speech/whisper` reaches the `speech` node as `whisper`. If a request
+names an unknown node or needs a home backend you haven't set up, the
+router returns HTTP 400.
 
-## Topologies
+`GET /v1/models` lists models using the IDs clients should send back. The
+router fetches catalogs concurrently and skips models from unreachable nodes.
+Catalog and topology discovery stop at a depth of six.
 
-A config holds one or more **topologies**; a process picks one with `$TOPOLOGY`
-(default `main`). You can share one config across machines (each picks its
-topology) or keep per-machine configs — either works. A topology has an
-optional `default` home backend (its models are served **bare** — "here") plus
-`nodes`: chained upstreams whose models are namespaced `<name>/<model>`:
+## Quick start
+
+With an OpenAI-compatible backend already listening at
+`http://127.0.0.1:8080`, save this as `config.yaml`:
+
+```yaml
+server:
+  host: 127.0.0.1
+  port: 18080
+  api_key: $LLAMA_TRUNK_TOKEN
+  cors_allow_origins:
+    - http://127.0.0.1:18080
+
+ui:
+  html: chat/chat.html
+  assets: chat/assets
+
+topologies:
+  main:
+    default:
+      url: http://127.0.0.1:8080
+```
+
+If your backend requires a token, add `api_key: $SWITCH_TOKEN` under
+`default` and export that variable before starting the router. Then run from
+the repository root:
+
+```bash
+export LLAMA_TRUNK_TOKEN='replace-with-your-own-token'
+make build
+./bin/llama-trunk serve config.yaml
+```
+
+Open [the chat UI](http://127.0.0.1:18080/) or list the available models:
+
+```bash
+curl -H "Authorization: Bearer $LLAMA_TRUNK_TOKEN" http://127.0.0.1:18080/v1/models
+```
+
+This example listens on loopback. For HTTPS, set both `server.tls_cert` and
+`server.tls_key`. See [the full example](config.example.yaml) and
+[configuration schema](config.schema.json) for the available settings.
+
+## Configure a topology
+
+A topology defines the backends a router can reach. Set `TOPOLOGY` to pick
+one from your configuration. It defaults to `main`. If the selected name
+is missing, the router uses the only configured topology or reports a
+startup error when there are several. You can share a config across
+machines and select a different topology on each.
+
+- **`default`** is an optional home backend. Omit it if all models are
+  served by named nodes.
+- **`nodes`** is an optional list of named upstreams. Each can point to
+  an OpenAI-compatible server or another gateway.
+- **`export_logs`** is optional and defaults to `false`. It enables
+  `/trunk/v1/logs` for the selected topology.
+
+Configure at least one backend in `default` or `nodes`.
+
+### Node parameters
+
+These settings apply both to `default` and to each entry under `nodes`.
+
+| Parameter | Required? | Default | What it does |
+| --- | --- | --- | --- |
+| `url` | Yes | | Base URL of the backend, starting with `http://` or `https://`. The router appends API paths such as `/v1/models`. |
+| `name` | Yes under `nodes`. Optional for `default`. | Unset | Under `nodes`, this becomes the model ID prefix. Names in the list must be unique and cannot contain `/`. On `default`, it only labels the backend. |
+| `api_key` | No | Unset | Token sent to this backend as `Authorization: Bearer …`. An empty value sends no token. |
+| `exec` | No | Unset | Starts a local backend process and stops its process group when the router shuts down. Use an argument list to launch directly or a string to run through `sh -c`. When omitted, the router connects to an already running backend. |
+| `retries` | No | `0` | Number of times to restart an `exec` process after it exits. With `0`, it runs once. |
+| `ca_file` | No | Unset | Path to a PEM file containing trusted CA certificates. Adds those certificates to the system roots used to verify this HTTPS backend. The router validates the file at startup. |
+| `insecure` | No | `false` | Set to `true` to skip HTTPS certificate and hostname verification for this backend. |
+| `cache_seconds` | No | `5` | How long to reuse a fetched model catalog. Set to `0` to use the default. |
+| `timeout_seconds` | No | `5` | Time limit for fetching the catalog, including any follow-up probe to identify the backend type. Set to `0` to use the default. |
+
+For plain HTTP or HTTPS with a certificate trusted by the system, omit
+`ca_file` and `insecure`. For HTTPS with a private CA, set
+`ca_file: .tls/backend-ca.pem` and leave `insecure` at its default.
+If you set both, `insecure: true` skips verification at runtime and
+the router still validates the CA file at startup.
+
+Use `$VAR` or `${VAR}` for token values and set them in the environment.
+The server token authorizes clients. The router uses each node's own
+`api_key` for requests to that node. `config.yaml` is ignored by Git.
+If you already use a separate launcher for your home backend, `start.sh`
+accepts its command through `SWITCH_START`.
+
+### Example: One entry point for two gateways
+
+The diagram above uses two llama-trunk instances. Replace the `topologies`
+section in the quick start with the following on both machines. Use hostnames
+that resolve on your network. On the GPU machine, listen on an address the
+main gateway can reach and configure HTTPS with a trusted certificate.
 
 ```yaml
 topologies:
   main:
-    default: {url: http://127.0.0.1:8080, api_key: $SWITCH_TOKEN}
+    default:
+      url: http://127.0.0.1:8080
     nodes:
-      - {name: rtx3080, url: https://192.168.68.81:18080, api_key: $…, insecure: true}
-      - {name: m5pro,   url: http://192.168.68.92:8080,   api_key: $…, exec: /path/to/indexer}
+      - name: rtx3080
+        url: https://gpu.lan:18080
+        api_key: $GPU_TRUNK_TOKEN
+      - name: m5pro
+        url: https://m5pro.lan:8080
   rtx3080:
-    default: {url: http://127.0.0.1:8080, api_key: $SWITCH_TOKEN}
+    nodes:
+      - name: speech
+        url: http://127.0.0.1:8090
 ```
 
-`default` is explicit and optional ("if it exists" — omit it for a pure relay),
-and because its models are bare, `default` never nests inside a chain. Any node
-may carry an `exec` — the executable (binary or script) that runs it. The router
-spawns it at start, relays its output to the log, and kills the whole tree on
-shutdown; a node without `exec` is a remote server reached by `url` only. Give
-`exec` as a string (run via `sh -c`, shell parses args) or as an argv list
-(exec'd directly, no shell). This is process supervision, not model lifecycle —
-load/unload stays in the backend.
+Run `TOPOLOGY=main ./bin/llama-trunk serve config.yaml` on the entry machine
+and `TOPOLOGY=rtx3080 ./bin/llama-trunk serve config.yaml` on the GPU
+machine. If both use `server.api_key: $LLAMA_TRUNK_TOKEN`, set that variable
+independently on each machine. On the entry machine, set `GPU_TRUNK_TOKEN`
+to the value of `LLAMA_TRUNK_TOKEN` on the GPU machine.
 
-## Layout
+| Model ID sent to the entry gateway | Model ID sent to the next hop | Model ID received by the inference backend |
+| --- | --- | --- |
+| `llama` | `llama` → home backend | `llama` |
+| `m5pro/embed` | `embed` → `m5pro` | `embed` |
+| `rtx3080/speech/whisper` | `speech/whisper` → `rtx3080` | `whisper` → `speech` |
 
-| Path | What it is |
+Use `GET /trunk/v1/topology` to inspect the discovered tree and
+`GET /v1/models` to confirm the model IDs available to clients.
+
+## API and logs
+
+| Path | Purpose |
 | --- | --- |
-| `/` | chat UI (toggle with `ui.enabled`) |
-| `/chat/vendor/*` | chat UI assets (pdf.js) |
-| `/v1/*` | OpenAI-compatible inference (`/v1/models`, `/v1/chat/completions`, …) |
-| `/trunk/v1/*` | llama-trunk REST API (read-only): `status`, `topology`, `loaded`, `logs` (opt-in), `health` |
-| `/health` | liveness (no auth) |
+| `/` | Chat UI. Disable it with `ui.enabled: false`. |
+| `/health` | Liveness probe. No client token required. |
+| `/v1/*` | OpenAI-compatible API, including model listing, chat completions, embeddings, and multipart audio transcriptions. |
+| `/trunk/v1/*` | Read-only management API with `status`, `topology`, `loaded`, `health`, and optional `logs`. |
 
-`/v1` stays pure OpenAI. Management lives under the versioned `/trunk/v1`.
+Token-protected endpoints accept `Authorization: Bearer …` or `X-Api-Key`.
+To expose `/trunk/v1/logs`, set `export_logs: true` in the active topology.
+Access is limited to loopback and directly connected subnets, with token
+authentication if configured. For log relay through chained trunks, enable
+`export_logs` on each trunk in the path.
 
-Set `export_logs: true` in the active topology to expose `/trunk/v1/logs`.
-The endpoint is off by default. When enabled, it accepts loopback and directly
-connected subnet peers and requires the client token if configured. Enable it
-on each trunk in the path when relaying logs through chained trunks.
+## Development
 
-## Routing
-
-- A **bare** id goes to the home backend (`default`); its models are listed bare.
-- `<node>/<model>` goes to that node, prefix stripped per hop.
-- A bare id with no `default`, or an unknown node → 400.
-- Catalogs are fetched concurrently. An unreachable node contributes no
-  models, and its timeout runs alongside the other fetches.
-
-## Build & run
-
-```bash
-make build                 # → bin/llama-trunk
-cp config.example.yaml config.yaml   # edit: token, nodes per profile
-export LLAMA_TRUNK_TOKEN=… SWITCH_TOKEN=… CHILD_GATEWAY_…_TOKEN=…
-TOPOLOGY=main ./start.sh   # runs the router for that topology; SWITCH_START also starts the switch
-```
-
-`start.sh` is the shared launcher: it runs `llama-trunk` and, if `SWITCH_START`
-is set, the home switch alongside (killed together). See `go.mod` for the
-minimum Go version used by CI.
-
-### Platforms
-
-Releases cover **linux** and **darwin**, `amd64` and `arm64` (CGO disabled,
-single static binary). **Windows is not supported**: supervision uses Unix
-process groups (`Setpgid` + group kill) and `SIGTERM`/`SIGKILL`, and memory
-reporting reads `/proc`; none of these compile or behave on Windows. A port
-would need build tags (per-OS supervise + memory), not just a build target.
-
-## TLS for nodes
-
-- `insecure: true` — skip certificate verification (self-signed LAN nodes).
-- `ca_file: <path>` — verify against system roots **plus** a PEM bundle (a
-  private CA). Bad paths fail validation at startup.
-- `http://` needs neither.
-
-## Configuration
-
-`config.yaml` is gitignored; only `config.example.yaml` is tracked. The schema
-is `config.schema.json`. Every node's `api_key`, the server `api_key` and any
-`$VAR` value are expanded from the environment, never stored in the file.
+[go.mod](go.mod) specifies the minimum Go version. Run `make test` and
+`make vet` to check changes. Release builds target Linux and macOS on
+amd64 and arm64. Windows is unsupported because process supervision uses Unix
+process groups.
 
 ## License
 
-MIT, © cz.jcode. Includes code derived from llama-switch (© Sukarn, MIT) —
-see `NOTICE`.
+[MIT](LICENSE), © cz.jcode. Includes code derived from llama-switch
+(© Sukarn, MIT). See [NOTICE](NOTICE) for attribution.
