@@ -38,10 +38,23 @@ Catalog and topology discovery stop at a depth of six.
 
 ## Quick start
 
-With an OpenAI-compatible backend already listening at
-`http://127.0.0.1:8080`, save this as `config.yaml`:
+Prerequisites
 
-```yaml
+- Git, Bash, and Make.
+- Go 1.26.12 or newer on `PATH`. See [go.mod](go.mod) for the minimum version.
+- An OpenAI-compatible backend listening at `http://127.0.0.1:8080`.
+
+Run the following script in Bash to clone, configure, build, and start the
+router. Replace the client token before running it. If your backend requires a
+token, add `api_key: $SWITCH_TOKEN` under `default` in the YAML below and export
+`SWITCH_TOKEN` before running the script.
+
+```bash
+export LLAMA_TRUNK_TOKEN='replace-with-your-own-token'
+
+git clone https://github.com/cz-jcode/llama-trunk.git &&
+cd llama-trunk &&
+cat > config.yaml <<'YAML' &&
 server:
   host: 127.0.0.1
   port: 18080
@@ -57,19 +70,14 @@ topologies:
   main:
     default:
       url: http://127.0.0.1:8080
-```
+YAML
 
-If your backend requires a token, add `api_key: $SWITCH_TOKEN` under
-`default` and export that variable before starting the router. Then run from
-the repository root:
-
-```bash
-export LLAMA_TRUNK_TOKEN='replace-with-your-own-token'
-make build
+make build &&
 ./bin/llama-trunk serve config.yaml
 ```
 
-Open [the chat UI](http://127.0.0.1:18080/) or list the available models:
+Open [the chat UI](http://127.0.0.1:18080/) or list the available models from
+another terminal. Export the same `LLAMA_TRUNK_TOKEN` there first.
 
 ```bash
 curl -H "Authorization: Bearer $LLAMA_TRUNK_TOKEN" http://127.0.0.1:18080/v1/models
