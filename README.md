@@ -173,6 +173,22 @@ Use `GET /trunk/v1/topology` to inspect the discovered tree and
 | `/trunk/v1/*` | Read-only management API with `status`, `topology`, `loaded`, `health`, and optional `logs`. |
 
 Token-protected endpoints accept `Authorization: Bearer …` or `X-Api-Key`.
+
+### Speech to text in chat
+
+Set `ui.transcription_model` to a model ID such as
+`speech/whisper-large-v3-turbo`. Configure `speech` as a regular node
+pointing to a backend that offers `POST /v1/audio/transcriptions`. For a
+model served by `default`, use its bare ID. The model ID must match what
+your backend accepts after the router strips the node prefix.
+
+The chat can upload an audio file or record from the microphone and add
+the transcript to the draft. Recording requires HTTPS or localhost and
+a supported browser. Audio is sent to this router when you select a file
+or stop a recording. Leave the setting empty to hide these controls.
+
+### Logs
+
 To expose `/trunk/v1/logs`, set `export_logs: true` in the active topology.
 Access is limited to loopback and directly connected subnets, with token
 authentication if configured. For log relay through chained trunks, enable

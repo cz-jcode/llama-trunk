@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"io/fs"
 	"mime"
@@ -124,17 +125,21 @@ func (ps *ProxyServer) printHTTPSLinks(listener *net.TCPAddr, cert *x509.Certifi
 // ── Chat UI ──────────────────────────────────
 
 func (ps *ProxyServer) loadChatHTML(path string) error {
-	html, err := os.ReadFile(path)
+	page, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	_, rest, found := bytes.Cut(html, []byte("<script>"))
+	_, rest, found := bytes.Cut(page, []byte("<script>"))
 	script, _, closed := bytes.Cut(rest, []byte("</script>"))
-	if !found || !closed || bytes.Count(html, []byte("<script>")) != 1 {
+	if !found || !closed || bytes.Count(page, []byte("<script>")) != 1 {
 		return errors.New("expected a single inline chat script")
 	}
 	hash := sha256.Sum256(script)
-	ps.chatHTML = html
+	if model := strings.TrimSpace(ps.cfg.UI.TranscriptionModel); model != "" {
+		page = bytes.Replace(page, []byte(`<body data-transcription-model="">`),
+			[]byte(`<body data-transcription-model="`+html.EscapeString(model)+`">`), 1)
+	}
+	ps.chatHTML = page
 	ps.chatScriptHash = base64.StdEncoding.EncodeToString(hash[:])
 	return nil
 }

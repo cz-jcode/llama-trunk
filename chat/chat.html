@@ -101,13 +101,23 @@
     .attachments:empty { display:none; }
     .attachment-chip { display:flex; align-items:center; gap:.35rem; padding:.3rem .6rem; background:var(--surface); border:1px solid var(--border); border-radius:999px; font-size:.8rem; }
     .attachment-chip button { padding:0 .25rem; border:none; color:var(--muted); }
-    .composer { display:flex; gap:.35rem; align-items:end; background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:.45rem; box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.06); }
+    .composer { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.35rem; align-items:end; background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:.45rem; box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.06); }
     .composer:focus-within { border-color:#d4d4d8; }
-    .composer textarea { flex:1; min-height:2.25rem; max-height:40vh; border:none; box-shadow:none; resize:none; background:transparent; padding:.35rem .5rem; }
+    .composer textarea { grid-column:1 / -1; min-height:2.4rem; max-height:40vh; border:none; box-shadow:none; resize:none; background:transparent; padding:.4rem .5rem; }
     .composer textarea:focus { outline:none; }
-    #attach,#stop { width:2.25rem; height:2.25rem; padding:0; border-radius:999px; color:var(--muted); }
-    #send { width:2.25rem; height:2.25rem; padding:0; border-radius:999px; background:var(--text); color:var(--bg); border-color:var(--text); }
-    #send:hover:not(:disabled) { background:#333; }
+    .composer-tools, .composer-actions, #transcriptionControls:not([hidden]) { display:flex; align-items:center; gap:.2rem; }
+    .composer-button:not([hidden]) { display:grid; place-items:center; width:2.4rem; height:2.4rem; padding:0; border-radius:50%; color:#52525b; }
+    .composer-button svg { display:block; }
+    #transcribeFile:not([hidden]) { display:flex; align-items:center; gap:.35rem; width:auto; padding:0 .55rem; border-radius:999px; font-size:.8rem; white-space:nowrap; }
+    #send { background:var(--text); color:var(--bg); border-color:var(--text); }
+    #send:hover { background:#333; border-color:#333; }
+    #stop { color:var(--text); border-color:var(--border); }
+    #recordAudio[aria-pressed="true"] { color:var(--danger); background:#fef2f2; border-color:#fecaca; }
+    #recordAudio .record-stop-icon, #recordAudio[aria-pressed="true"] .record-icon { display:none; }
+    #recordAudio[aria-pressed="true"] .record-stop-icon { display:block; }
+    .transcription-status { display:flex; align-items:center; gap:.45rem; color:#52525b; font-size:.75rem; padding:0 .55rem; }
+    #transcriptionStatus:not(:empty) { padding-top:.3rem; }
+    #microphoneMeter { flex:none; width:60px; height:15px; margin-top:.3rem; opacity:.6; }
     .bottombar { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; margin-top:.45rem; }
     .model-picker { position:relative; }
     .model-pick { max-width:260px; padding:.3rem .55rem; border:1px solid transparent; background:transparent; color:#3f3f46; border-radius:8px; font-size:.85rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -205,7 +215,7 @@
     }
   </style>
 </head>
-<body>
+<body data-transcription-model="">
   <div class="app">
     <aside id="sidebar">
       <div class="sidebar-header">
@@ -235,11 +245,27 @@
               <div id="attachments" class="attachments"></div>
               <form id="composer" class="composer">
                 <input id="fileInput" type="file" accept="image/*,application/pdf" multiple hidden>
-                <button id="attach" type="button" title="Attach an image or PDF">＋</button>
-                <textarea id="input" placeholder="Write a message… You can paste an image from the clipboard."></textarea>
-                <button id="send" type="submit" title="Send">↑</button>
-                <button id="stop" type="button" title="Stop" disabled>■</button>
+                <textarea id="input" aria-label="Message" placeholder="Write a message… You can paste an image from the clipboard."></textarea>
+                <div class="composer-tools">
+                  <button id="attach" class="composer-button" type="button" title="Attach an image or PDF (Alt+A)" aria-label="Attach an image or PDF" aria-keyshortcuts="Alt+A"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+                  <span id="transcriptionControls" hidden>
+                    <input id="audioFile" type="file" accept="audio/*,.webm,.mp4" hidden>
+                    <button id="transcribeFile" class="composer-button" type="button" title="Upload an audio file to transcribe (Alt+U)" aria-keyshortcuts="Alt+U"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></svg>Upload audio</button>
+                    <button id="recordAudio" class="composer-button" type="button" title="Dictate into the message (Alt+M)" aria-label="Dictate into the message" aria-keyshortcuts="Alt+M" aria-pressed="false" hidden>
+                      <svg class="record-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg>
+                      <svg class="record-stop-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
+                    </button>
+                  </span>
+                </div>
+                <div class="composer-actions">
+                  <button id="stop" class="composer-button" type="button" title="Stop generating (Esc)" aria-label="Stop generating" aria-keyshortcuts="Escape" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></button>
+                  <button id="send" class="composer-button" type="submit" title="Send message (Enter, Ctrl+Enter, or ⌘+Enter)" aria-label="Send message" aria-keyshortcuts="Enter Control+Enter Meta+Enter"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+                </div>
               </form>
+              <div class="transcription-status">
+                <span id="transcriptionStatus" role="status"></span>
+                <canvas id="microphoneMeter" width="120" height="30" aria-hidden="true" hidden></canvas>
+              </div>
               <div class="bottombar">
                 <button id="expandSidebar" class="icon-button" title="Expand panel"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 <div class="model-picker">
@@ -339,7 +365,7 @@
       apiKey:"API key", rememberKey:"Remember key in this browser",
       systemPrompt:"System prompt", temperature:"Temperature",
       thinkingSetting:"Thinking",
-      webTool:"Web: {name}", topoTitle:"Topology", topoLocal:"no model", topoHomeDown:"home unreachable", recentChats:"Recent", olderChats:"Older",
+      webTool:"Web: {name}", topoTitle:"Topology", topoLocal:"no model", topoCatalogUnavailable:"model list unavailable", topoHomeDown:"home unreachable", recentChats:"Recent", olderChats:"Older",
       exportChat:"Export chat",
       chartTitle:"Speeds over time", legendPrefill:"prefill", legendGen:"generation",
       logFollow:"follow", logClear:"Clear",
@@ -377,7 +403,7 @@
     }
     let chats = [], currentId = null, pendingAttachments = [], modelInfo = {};
     const activeStreams = [];
-    let modelLoading = false, modelLoaded = false, pdfjsPromise = null;
+    let modelLoading = false, pdfjsPromise = null;
     let logsOpen = false, logController = null, thinkingByModel = {};
 
     function readChats() {
@@ -412,6 +438,193 @@
     }
     function apiUrl(path) { return baseUrl() + path; }
     function status(text) { $("status").textContent = text || ""; }
+    function createMicrophoneMeter() {
+      const canvas = $("microphoneMeter");
+      const drawing = canvas.getContext("2d");
+      if (!window.AudioContext || !drawing) return null;
+      let context;
+      try { context = new AudioContext(); } catch { return null; }
+      if (context.state === "suspended") void context.resume().catch(() => {});
+      let frame, source;
+      const { width, height } = canvas;
+      const levels = Array(15).fill(0);
+
+      function stop() {
+        cancelAnimationFrame(frame);
+        source?.disconnect();
+        source = null;
+        canvas.hidden = true;
+        drawing.clearRect(0, 0, width, height);
+        if (context.state !== "closed") void context.close().catch(() => {});
+      }
+
+      function start(stream) {
+        try {
+          source = context.createMediaStreamSource(stream);
+          const analyser = context.createAnalyser();
+          analyser.fftSize = 1024;
+          source.connect(analyser);
+          const samples = new Float32Array(analyser.fftSize);
+          const step = width / levels.length;
+          let last = -Infinity;
+          drawing.fillStyle = "#52525b";
+          canvas.hidden = false;
+          function draw(now) {
+            if (now - last >= 60) {
+              last = now;
+              analyser.getFloatTimeDomainData(samples);
+              let sum = 0;
+              for (const sample of samples) sum += sample * sample;
+              const decibels = 10 * Math.log10(sum / samples.length);
+              levels.shift();
+              levels.push(Math.min(1, Math.max(0, (decibels + 55) / 40)));
+              drawing.clearRect(0, 0, width, height);
+              levels.forEach((level, i) => {
+                const bar = 2 + level * (height - 2);
+                drawing.fillRect(i * step, (height - bar) / 2, step - 3, bar);
+              });
+            }
+            frame = requestAnimationFrame(draw);
+          }
+          frame = requestAnimationFrame(draw);
+        } catch {
+          stop();
+        }
+      }
+      return { start, stop };
+    }
+
+    function setupTranscription() {
+      const model = document.body.dataset.transcriptionModel;
+      if (!model) return;
+      const upload = $("transcribeFile");
+      const record = $("recordAudio");
+      const fileInput = $("audioFile");
+      const message = $("transcriptionStatus");
+      const maxBytes = 25_000_000;
+      const tooLarge = "Audio files can be at most 25 MB.";
+      let stopRecording;
+
+      $("transcriptionControls").hidden = false;
+      const format = navigator.mediaDevices?.getUserMedia && window.MediaRecorder &&
+        [["audio/webm", "webm"], ["audio/mp4", "m4a"], ["audio/ogg", "ogg"]]
+          .find(([type]) => MediaRecorder.isTypeSupported(type));
+      record.hidden = !format;
+
+      function setState(state, text) {
+        upload.disabled = state !== "idle";
+        record.disabled = state === "busy";
+        record.title = state === "recording" ? "Stop and transcribe (Alt+M)" : "Dictate into the message (Alt+M)";
+        record.setAttribute("aria-pressed", String(state === "recording"));
+        message.textContent = text;
+      }
+
+      async function transcribe(file, chatID) {
+        if (!file.size || file.size > maxBytes) {
+          setState("idle", file.size ? tooLarge : "No audio was captured.");
+          return;
+        }
+        setState("busy", "Transcribing audio…");
+        const startedAt = performance.now();
+        const progress = setInterval(() => {
+          message.textContent = "Transcribing audio… " + Math.floor((performance.now() - startedAt) / 1000) + " s";
+        }, 1000);
+        try {
+          const form = new FormData();
+          form.append("model", model);
+          form.append("file", file);
+          form.append("response_format", "json");
+          const apiKey = token();
+          const response = await fetch("/v1/audio/transcriptions", {
+            method: "POST",
+            headers: apiKey ? { "Authorization": "Bearer " + apiKey } : {},
+            body: form,
+          });
+          if (!response.ok) {
+            const body = await response.json().catch(() => null);
+            const detail = typeof body?.error === "string" ? body.error : body?.error?.message;
+            throw new Error("HTTP " + response.status + (typeof detail === "string" ? ": " + detail.slice(0, 180) : ""));
+          }
+          const result = await response.json();
+          const text = typeof result?.text === "string" ? result.text.trim() : "";
+          if (!text) {
+            setState("idle", "The backend returned no transcript.");
+            return;
+          }
+          if (currentId !== chatID) {
+            setState("idle", "The chat changed during transcription. Open the intended chat and try again.");
+            return;
+          }
+          const input = $("input");
+          input.value += (input.value && !/\s$/.test(input.value) ? " " : "") + text;
+          autosizeInput();
+          input.focus();
+          setState("idle", "Transcript added to the draft.");
+        } catch (error) {
+          setState("idle", "Transcription failed: " + error.message);
+        } finally {
+          clearInterval(progress);
+        }
+      }
+
+      upload.onclick = () => fileInput.click();
+      fileInput.onchange = () => {
+        const file = fileInput.files[0];
+        fileInput.value = "";
+        if (file && !upload.disabled) void transcribe(file, currentId);
+      };
+      record.onclick = async () => {
+        if (stopRecording) {
+          stopRecording();
+          return;
+        }
+        const chatID = currentId;
+        setState("busy", "Waiting for microphone access…");
+        const meter = createMicrophoneMeter();
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const [mimeType, extension] = format;
+          const recorder = new MediaRecorder(stream, { mimeType });
+          const chunks = [];
+          let size = 0, send = false, failure = "";
+          const release = () => stream.getTracks().forEach((track) => track.stop());
+          recorder.ondataavailable = ({ data }) => {
+            size += data.size;
+            if (size > maxBytes) {
+              failure = tooLarge;
+              if (recorder.state === "recording") recorder.stop();
+            } else if (data.size) {
+              chunks.push(data);
+            }
+          };
+          recorder.onerror = () => { failure = "The microphone recording failed."; };
+          recorder.onstop = () => {
+            stopRecording = null;
+            meter?.stop();
+            release();
+            if (failure || !send) {
+              setState("idle", failure || "The microphone recording ended.");
+              return;
+            }
+            void transcribe(new File(chunks, "recording." + extension, { type: mimeType }), chatID);
+          };
+          recorder.start(1000);
+          meter?.start(stream);
+          stopRecording = () => {
+            if (recorder.state !== "recording") return;
+            send = true;
+            recorder.stop();
+            setState("busy", "Finishing recording…");
+          };
+          setState("recording", "Recording…");
+        } catch (error) {
+          meter?.stop();
+          stream?.getTracks().forEach((track) => track.stop());
+          setState("idle", "Could not start recording: " + error.message);
+        }
+      };
+    }
     function saveApiKey() {
       sessionStorage.setItem(SESSION_KEY, token());
       if ($("rememberKey").checked) localStorage.setItem(REMEMBERED_KEY, token());
@@ -514,7 +727,7 @@
     });
     $("modelFilter").oninput = renderModelTree;
     $("modelFilter").onkeydown = (event) => {
-      if (event.key === "Escape") { closeModelPop(); $("input").focus(); }
+      if (event.key === "Escape") { event.preventDefault(); closeModelPop(); $("input").focus(); }
     };
 
     // ── Model state ───────────────────────────
@@ -522,13 +735,15 @@
     function renderModelState() {
       const node = $("modelState");
       const selected = $("model").value;
-      if (!selected || !token()) { modelLoaded = false; node.className = "model-state"; node.textContent = t("modelUnknown"); return; }
+      if (!selected || !token()) { node.className = "model-state"; node.textContent = t("modelUnknown"); return; }
       const model = modelInfo[selected];
       if (model === undefined) { node.className = "model-state"; node.textContent = t("modelUnknown"); return; }
-      modelLoaded = model.status === "loaded";
-      node.className = "model-state" + (modelLoaded ? " loaded" : modelLoading ? " loading" : "");
+      const modelLoaded = model.status === "loaded";
+      const loading = modelLoading || model.status === "loading";
+      node.className = "model-state" + (modelLoaded ? " loaded" : loading ? " loading" : "");
       const baseUrl = modelLoaded && model.url ? model.url : null;
-      const base = modelLoaded ? t("modelLoaded") : modelLoading ? t("modelLoading") : t("modelNotLoaded");
+      const base = modelLoaded ? t("modelLoaded") : loading ? t("modelLoading")
+        : model.status === "unloaded" ? t("modelNotLoaded") : t("modelStateUnknown");
       $("model").title = selected + (baseUrl ? " · " + baseUrl.replace(/^https?:\/\//, "") : "");
       node.replaceChildren(document.createTextNode(base));
       if (baseUrl) {
@@ -547,7 +762,7 @@
         const response = await fetch(apiUrl("/v1/models"), { headers: headers() });
         if (!response.ok) throw new Error("HTTP " + response.status);
         const data = await response.json();
-        modelInfo = Object.fromEntries((data.data || []).map((entry) => [entry.id, { status: entry.status?.value || "unloaded", modalities: entry.input_modalities || [], url: entry.endpoint || null }]));
+        modelInfo = Object.fromEntries((data.data || []).map((entry) => [entry.id, { status: entry.status?.value, modalities: entry.input_modalities || [], url: entry.endpoint || null }]));
         renderModelState();
       } catch {
         const node = $("modelState");
@@ -962,7 +1177,7 @@
           if (na !== nb) return na < nb ? -1 : 1;
           return a < b ? -1 : 1;
         });
-        modelInfo = Object.fromEntries((data.data || []).map((model) => [model.id, { status: model.status?.value || "unloaded", modalities: model.input_modalities || [], url: model.endpoint || null }]));
+        modelInfo = Object.fromEntries((data.data || []).map((model) => [model.id, { status: model.status?.value, modalities: model.input_modalities || [], url: model.endpoint || null }]));
         $("model").replaceChildren(...models.map((id) => {
           const option = document.createElement("option"); option.value = id; option.textContent = id; return option;
         }));
@@ -1128,7 +1343,7 @@
       }
       const stream = { chatId: chat.id, assistant, controller: new AbortController(), node: assistantNode, markdown: assistantMarkdown, thinkingPre, thinkingDetails };
       activeStreams.push(stream); updateStreamsUI();
-      modelLoading = !modelLoaded; renderModelState();
+      modelLoading = modelInfo[selectedModel]?.status === "unloaded"; renderModelState();
       const messages = [];
       if ($("systemPrompt").value.trim()) messages.push({ role: "system", content: $("systemPrompt").value.trim() });
       messages.push(...chat.messages.filter((message) => message !== assistant).map(apiMessage));
@@ -1253,7 +1468,9 @@
       }
     }
     function updateStreamsUI() {
-      $("stop").disabled = activeStreams.length === 0;
+      const stop = $("stop");
+      if (!activeStreams.length && document.activeElement === stop) $("input").focus();
+      stop.disabled = activeStreams.length === 0;
       if (activeStreams.length) status(activeStreams.length === 1 ? t("answering") : t("answeringCount", { n: activeStreams.length }));
       renderChats();
     }
@@ -1435,7 +1652,7 @@
     };
     $("chatSearch").oninput = renderChats;
     $("chatSearch").onkeydown = (event) => {
-      if (event.key === "Escape") { $("chatSearch").value = ""; $("chatSearch").hidden = true; renderChats(); }
+      if (event.key === "Escape") { event.preventDefault(); $("chatSearch").value = ""; $("chatSearch").hidden = true; renderChats(); }
     };
     const UI_KEY = "local-model-gateway-chat-ui";
     function saveUiState() {
@@ -1567,7 +1784,7 @@
       } else {
         const none = document.createElement("div");
         none.className = "topo-empty";
-        none.textContent = t("topoLocal");
+        none.textContent = t(info.kind === "v1" && !Array.isArray(info.default) ? "topoCatalogUnavailable" : "topoLocal");
         li.append(none);
       }
       if (info.error) {
@@ -1634,12 +1851,31 @@
       if (atBottom) scroll.scrollTop = scroll.scrollHeight;
     }
     $("input").addEventListener("input", autosizeInput);
-    $("input").onkeydown = (event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); send(event); } };
+    $("input").onkeydown = (event) => {
+      if (event.key !== "Enter" || event.shiftKey || event.altKey || event.isComposing) return;
+      event.preventDefault();
+      if (!event.repeat) send(event);
+    };
+    const composerShortcuts = { a: "attach", u: "transcribeFile", m: "recordAudio" };
     document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape") return;
-      if (event.target.matches("input,textarea,select")) return;
-      if ($("settingsPanel").classList.contains("open")) { closeSettings(); return; }
-      if (logsOpen) toggleLogs(false);
+      if (event.defaultPrevented || event.isComposing || event.repeat) return;
+      const settingsOpen = $("settingsPanel").classList.contains("open");
+      if (event.key === "Escape") {
+        if (settingsOpen) closeSettings();
+        else if (!$("modelPop").hidden) { closeModelPop(); $("input").focus(); }
+        else if (logsOpen) toggleLogs(false);
+        else if (!$("stop").disabled) $("stop").click();
+        else return;
+        event.preventDefault();
+        return;
+      }
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || settingsOpen || logsOpen) return;
+      // Option on macOS can produce a special character instead of a letter.
+      const letter = /^[a-z]$/i.test(event.key) ? event.key : /^Key([A-Z])$/.exec(event.code)?.[1];
+      const button = letter && $(composerShortcuts[letter.toLowerCase()]);
+      if (!button || button.disabled || button.closest("[hidden]")) return;
+      event.preventDefault();
+      button.click();
     });
     document.addEventListener("paste", async (event) => {
       const files = [...(event.clipboardData?.items || [])].filter((item) => item.kind === "file").map((item) => item.getAsFile()).filter(Boolean);
@@ -1662,6 +1898,7 @@
       try {
         chats = allChats(); currentId = chats[0]?.id || null;
         if (!currentId) await newChat(); else render();
+        setupTranscription();
         if (!localStorage.getItem(SETTINGS_SEEN_KEY)) { openSettings(); localStorage.setItem(SETTINGS_SEEN_KEY, "1"); }
         if (token()) loadModels(); else refreshModelState();
       } catch (error) { status(error.message); }
