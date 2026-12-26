@@ -163,8 +163,8 @@ func TestMultipartTranscriptionRouting(t *testing.T) {
 		if got := r.FormValue("model"); got != "transcriber" {
 			t.Errorf("backend model = %q, want transcriber", got)
 		}
-		if got := r.FormValue("language"); got != "cs" {
-			t.Errorf("backend language = %q, want cs", got)
+		if got := r.FormValue("language"); got != "en" {
+			t.Errorf("backend language = %q, want en", got)
 		}
 		file, header, err := r.FormFile("file")
 		if err != nil {
@@ -211,7 +211,7 @@ func TestMultipartTranscriptionRouting(t *testing.T) {
 		if _, err := file.Write(audio); err != nil {
 			t.Fatal(err)
 		}
-		if err := writer.WriteField("language", "cs"); err != nil {
+		if err := writer.WriteField("language", "en"); err != nil {
 			t.Fatal(err)
 		}
 		if tc.model != "" {
