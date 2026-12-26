@@ -39,7 +39,11 @@
       "properties": {
         "enabled": { "type": "boolean", "description": "Toggle the chat UI. Default true." },
         "html": { "type": "string", "description": "Path to chat.html." },
-        "assets": { "type": "string", "description": "Directory with vendor/ chat assets." }
+        "assets": { "type": "string", "description": "Directory with vendor/ chat assets." },
+        "transcription_model": {
+          "type": "string",
+          "description": "Optional model ID for chat audio transcription. Use node/model for a named node or a bare ID for the default backend."
+        }
       }
     },
     "topologies": {

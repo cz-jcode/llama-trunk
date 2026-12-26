@@ -128,7 +128,7 @@ const maxNodeDepth = 6
 // Models returns a node's catalog and its detected kind, cached for
 // cache_seconds (default 5). The last return value is a human-readable
 // error; on error the list is empty. The node's timeout covers the catalog
-// request and any follow-up topology probes for kind detection.
+// request and any follow-up topology or readiness probes.
 func (um *UpstreamManager) Models(ctx context.Context, up *UpstreamConfig, senderDepth int) ([]map[string]any, string, string) {
 	if senderDepth+1 > maxNodeDepth {
 		return nil, "", fmt.Sprintf("node chain too deep (max %d)", maxNodeDepth)
@@ -186,6 +186,18 @@ func (um *UpstreamManager) Models(ctx context.Context, up *UpstreamConfig, sende
 		return nil, "", "bad catalog JSON"
 	}
 	kind := um.detectKind(fetchCtx, up, senderDepth, parsed.Data)
+	if kind == "v1" && up.Exec.set() && strings.EqualFold(resp.Header.Get("Server"), "llama.cpp") && len(parsed.Data) == 1 {
+		model := parsed.Data[0]
+		// In single-model llama.cpp, populated meta describes the direct
+		// model. Its /health reports when the model is loaded and ready.
+		// The multi-model router supplies its own per-model status.
+		if meta, ok := model["meta"].(map[string]any); ok && len(meta) != 0 && model["status"] == nil {
+			health, hit, _ := um.fetchNodeObject(fetchCtx, up, senderDepth, "/health")
+			if hit && health["status"] == "ok" {
+				model["status"] = map[string]any{"value": "loaded"}
+			}
+		}
+	}
 	um.store(up.Name, parsed.Data, kind, "")
 	return parsed.Data, kind, ""
 }
@@ -222,7 +234,7 @@ func (um *UpstreamManager) Topology(ctx context.Context, up *UpstreamConfig, sen
 		return nil, fmt.Sprintf("node chain too deep (max %d)", maxNodeDepth)
 	}
 	for _, path := range []string{"/v1/topology", "/trunk/v1/topology"} {
-		parsed, hit, err := um.fetchTopology(ctx, up, senderDepth, path)
+		parsed, hit, err := um.fetchNodeObject(ctx, up, senderDepth, path)
 		if err != "" {
 			return nil, err
 		}
@@ -233,9 +245,9 @@ func (um *UpstreamManager) Topology(ctx context.Context, up *UpstreamConfig, sen
 	return map[string]any{"kind": "v1"}, ""
 }
 
-// fetchTopology GETs one topology path. hit=false (no error) means this path
-// has no topology (404/405/403) — the caller tries the next one.
-func (um *UpstreamManager) fetchTopology(ctx context.Context, up *UpstreamConfig, senderDepth int, path string) (map[string]any, bool, string) {
+// fetchNodeObject GETs a JSON object from a node. Unsupported endpoints
+// (404/405/403) return hit=false without an error.
+func (um *UpstreamManager) fetchNodeObject(ctx context.Context, up *UpstreamConfig, senderDepth int, path string) (map[string]any, bool, string) {
 	fetchCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet, strings.TrimRight(up.URL, "/")+path, nil)
@@ -262,13 +274,13 @@ func (um *UpstreamManager) fetchTopology(ctx context.Context, up *UpstreamConfig
 		}
 		var parsed map[string]any
 		if err := json.Unmarshal(body, &parsed); err != nil {
-			return nil, false, "bad topology JSON"
+			return nil, false, fmt.Sprintf("bad JSON from %s", path)
 		}
 		return parsed, true, ""
 	}
 	switch resp.StatusCode {
 	case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusForbidden:
-		return nil, false, "" // no topology here; try the next path
+		return nil, false, ""
 	default:
 		return nil, false, fmt.Sprintf("HTTP %d", resp.StatusCode)
 	}

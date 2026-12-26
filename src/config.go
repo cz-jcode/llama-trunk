@@ -73,6 +73,8 @@ type UIConfig struct {
 	Enabled *bool  `yaml:"enabled"`
 	HTML    string `yaml:"html"`
 	Assets  string `yaml:"assets"`
+	// TranscriptionModel enables audio transcription controls for this model ID.
+	TranscriptionModel string `yaml:"transcription_model"`
 }
 
 func (u UIConfig) enabled() bool {

@@ -65,6 +65,61 @@ func TestCatalogMergeAndKind(t *testing.T) {
 	}
 }
 
+func TestCatalogShowsReadySingleModelExec(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		catalog    string
+		health     int
+		supervised bool
+		wantLoaded bool
+	}{
+		{"ready", `{"data":[{"id":"model","meta":{"n_ctx":2048}}]}`, http.StatusOK, true, true},
+		{"still loading", `{"data":[{"id":"model","meta":{"n_ctx":2048}}]}`, http.StatusServiceUnavailable, true, false},
+		{"remote node", `{"data":[{"id":"model","meta":{"n_ctx":2048}}]}`, http.StatusOK, false, false},
+		{"multiple models", `{"data":[{"id":"model","meta":{"n_ctx":2048}},{"id":"other"}]}`, http.StatusOK, true, false},
+		{"explicit unloaded status", `{"data":[{"id":"model","meta":{"n_ctx":2048},"status":{"value":"unloaded"}}]}`, http.StatusOK, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Server", "llama.cpp")
+				switch r.URL.Path {
+				case "/v1/models":
+					_, _ = w.Write([]byte(tc.catalog))
+				case "/health":
+					w.WriteHeader(tc.health)
+					_, _ = w.Write([]byte(`{"status":"ok"}`))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer backend.Close()
+			node := UpstreamConfig{Name: "local", URL: backend.URL}
+			if tc.supervised {
+				node.Exec = ExecSpec{Args: []string{"unused"}}
+			}
+			ps := newTestProxy(t, &Config{Server: ServerConfig{Port: 1}, Nodes: []UpstreamConfig{node}})
+			rec := doReq(t, ps, http.MethodGet, "/v1/models", "", nil)
+			var catalog struct {
+				Data []struct {
+					ID     string
+					Status struct{ Value string }
+				}
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &catalog); err != nil {
+				t.Fatal(err)
+			}
+			if len(catalog.Data) == 0 || catalog.Data[0].ID != "local/model" ||
+				(catalog.Data[0].Status.Value == "loaded") != tc.wantLoaded {
+				t.Fatalf("unexpected catalog: %s", rec.Body.String())
+			}
+			loaded := doReq(t, ps, http.MethodGet, "/trunk/v1/loaded", "", nil)
+			if bytes.Contains(loaded.Body.Bytes(), []byte(`"local/model"`)) != tc.wantLoaded {
+				t.Fatalf("unexpected loaded models: %s", loaded.Body.String())
+			}
+		})
+	}
+}
+
 func TestCatalogFetchesNodesConcurrently(t *testing.T) {
 	firstStarted := make(chan struct{})
 	secondStarted := make(chan struct{})
@@ -335,6 +390,33 @@ func TestLogsRequireTopologyOptIn(t *testing.T) {
 				t.Fatalf("unexpected log stream: %q", rec.Body.String())
 			}
 		})
+	}
+}
+
+func TestChatTranscriptionModelAttribute(t *testing.T) {
+	cfg := &Config{
+		Server:  ServerConfig{Port: 1},
+		Default: &UpstreamConfig{URL: "http://unused"},
+	}
+	ps := newTestProxy(t, cfg)
+	const chat = "../chat/chat.html"
+	if err := ps.loadChatHTML(chat); err != nil {
+		t.Fatal(err)
+	}
+	before := doReq(t, ps, http.MethodGet, "/", "", nil)
+	if !bytes.Contains(before.Body.Bytes(), []byte(`<body data-transcription-model="">`)) {
+		t.Fatal("expected an empty transcription model by default")
+	}
+	cfg.UI.TranscriptionModel = ` speech/model"&< `
+	if err := ps.loadChatHTML(chat); err != nil {
+		t.Fatal(err)
+	}
+	after := doReq(t, ps, http.MethodGet, "/", "", nil)
+	if !bytes.Contains(after.Body.Bytes(), []byte(`<body data-transcription-model="speech/model&#34;&amp;&lt;">`)) {
+		t.Fatal("expected the configured model to be escaped in the body attribute")
+	}
+	if after.Header().Get("Content-Security-Policy") != before.Header().Get("Content-Security-Policy") {
+		t.Fatal("the model setting changed the content security policy")
 	}
 }
 
