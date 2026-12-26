@@ -72,9 +72,8 @@ make test    # go test ./src
 make vet
 ```
 
-Go toolchain: system `go`, else `../local-model-gateway/.build/go/bin/go`
-(see `Makefile`). Run from the repo root so relative `ui.html`/`ui.assets`
-and `.tls/` resolve.
+Install the Go version required by `go.mod` and make `go` available on `PATH`.
+Run from the repo root so relative `ui.html`/`ui.assets` and `.tls/` resolve.
 
 ## Smoke
 
