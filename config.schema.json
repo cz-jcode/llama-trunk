@@ -61,7 +61,7 @@
           "export_logs": {
             "type": "boolean",
             "default": false,
-            "description": "Enable /trunk/v1/logs for loopback and directly connected subnet peers."
+            "description": "Enable /trunk/v1/logs for loopback and directly connected subnet peers. Only valid with exec nodes (or chained trunks relaying exec logs); remote v1 backends produce none."
           },
           "default": {
             "$ref": "#/definitions/node",

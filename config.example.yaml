@@ -45,7 +45,7 @@ ui:
 
 topologies:
   main:
-    export_logs: false              # set true to expose /trunk/v1/logs on the local network
+    export_logs: false              # set true to expose /trunk/v1/logs; only exec nodes (or a chained trunk with exec logs) produce logs
     default:                         # optional home backend (logs source)
       url: http://127.0.0.1:8080
       api_key: $SWITCH_TOKEN

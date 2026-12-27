@@ -376,7 +376,7 @@
     <label class="remember"><input id="webPages" type="checkbox" aria-describedby="webPagesHint" disabled> <span>Read public web pages</span></label>
     <div id="webPagesHint" class="hint" hidden></div>
     <div class="hint">A model with tool calling can send search queries to the enabled providers from your browser.</div>
-    <label class="remember"><input id="stallGuard" type="checkbox"> <span>Stall guard — offer a nudge after 60 s without output</span></label>
+    <label class="remember"><input id="stallGuard" type="checkbox"> <span>Stall guard — offer a nudge after</span> <input id="stallSeconds" type="number" min="5" max="600" step="5" value="30" style="width:4.5rem"> <span>s without output</span></label>
     <div class="row" style="margin-top:1rem">
       <button id="exportChat" class="grow">Export chat</button>
       <button id="clearChats" class="grow">Delete all chats</button>
@@ -441,7 +441,8 @@
     const STATS_LIMIT = 300;
     const WEB_TOOL_ROUNDS = 3;
     const WEB_TOOL_CALLS_PER_ROUND = 8;
-    const STALL_MS = 60000;
+    const STALL_MS = 30000;
+    function stallMs() { return (Number($("stallSeconds").value) || 30) * 1000; }
     const WEB_QUERY_LIMIT = 240;
     const PAGE_MCP_VERSION = "2026-07-28";
     const pageReads = new Set();
@@ -814,6 +815,7 @@
         thinkingByModel,
         web: { search: $("webSearch").checked, news: $("webNews").checked, wiki: $("webWiki").checked, pages: $("webPages").checked },
         stallGuard: $("stallGuard").checked,
+        stallSeconds: $("stallSeconds").value,
       }));
     }
     function loadSettings() {
@@ -826,6 +828,7 @@
         if (settings.web) { $("webSearch").checked = Boolean(settings.web.search); $("webNews").checked = Boolean(settings.web.news); $("webWiki").checked = Boolean(settings.web.wiki); }
         $("webPages").checked = Boolean(settings.web?.pages);
         $("stallGuard").checked = Boolean(settings.stallGuard);
+        if (settings.stallSeconds) $("stallSeconds").value = settings.stallSeconds;
         if (settings.thinking) { $("thinkingSetting").value = settings.thinking; $("thinking").value = settings.thinking; }
         if (settings.model) $("model").dataset.preferred = settings.model;
       } catch {}
@@ -2133,7 +2136,7 @@
             pending ??= iterator.next();
             let result;
             if ($("stallGuard").checked && !stallNotified) {
-              result = await Promise.race([pending, new Promise((resolve) => { stallId = setTimeout(() => resolve({ stalled: true }), STALL_MS); })]);
+              result = await Promise.race([pending, new Promise((resolve) => { stallId = setTimeout(() => resolve({ stalled: true }), stallMs()); })]);
             } else result = await pending;
             clearTimeout(stallId);
             if (result.stalled) {
@@ -2142,7 +2145,7 @@
                 const note = document.createElement("div");
                 note.className = "tool-note";
                 const label = document.createElement("span");
-                label.textContent = "No output for " + STALL_MS / 1000 + " s — the model may be stuck.";
+                label.textContent = "No output for " + stallMs() / 1000 + " s — the model may be stuck.";
                 const nudge = document.createElement("button");
                 nudge.type = "button"; nudge.className = "retry-btn"; nudge.textContent = "Nudge";
                 nudge.onclick = () => { stream.nudged = true; stream.controller.abort(); };
@@ -2587,6 +2590,7 @@
     $("webWiki").onchange = saveSettings;
     $("webPages").onchange = () => { updatePageReaderSetting(); saveSettings(); };
     $("stallGuard").onchange = saveSettings;
+    $("stallSeconds").onchange = saveSettings;
     $("exportChat").onclick = exportChat;
     $("statsToggle").onclick = () => {
       document.body.classList.toggle("no-charts");
