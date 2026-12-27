@@ -1707,7 +1707,7 @@
     function render() {
       const chat = currentChat();
       renderAttachments();
-      document.title = (chat?.title || "Chat") + " — Local chat";
+      document.title = (chat?.title || "Chat") + " — llama-trunk";
       const messages = chat?.messages || [];
       if (messages.length) $("messages").replaceChildren(...messages.map(messageNode));
       else {

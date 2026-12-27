@@ -281,7 +281,7 @@ shows background tool activity. Enable the stall guard in Settings to get
 a **Nudge** button when a request stops producing output. The timeout is
 configurable and defaults to 30 seconds.
 
-![Chat UI answering a programming question with a Go code block](docs/screens/chat-features.png)
+![Chat UI showing recent conversations, a Go SSE example, and the discovered topology](docs/screens/chat-features.png)
 
 ### Web tools in chat
 
