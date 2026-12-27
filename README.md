@@ -1,4 +1,4 @@
-# llama-trunk
+# <img src="chat/assets/logo.svg" width="40" height="40" alt=""> llama-trunk
 
 [![CI](https://github.com/cz-jcode/llama-trunk/actions/workflows/ci.yml/badge.svg)](https://github.com/cz-jcode/llama-trunk/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/cz-jcode/llama-trunk/actions/workflows/codeql.yml/badge.svg)](https://github.com/cz-jcode/llama-trunk/actions/workflows/codeql.yml)
@@ -7,42 +7,72 @@
 [![Dependabot](https://img.shields.io/badge/dependabot-active-blue?logo=dependabot)](https://github.com/cz-jcode/llama-trunk/network/updates)
 [![Release](https://img.shields.io/github/v/release/cz-jcode/llama-trunk)](https://github.com/cz-jcode/llama-trunk/releases)
 
-llama-trunk is a lightweight, self-hosted gateway that gives your inference
-servers one OpenAI-compatible endpoint. Use it with an existing API client or
-open the built-in chat UI in your browser. The gateway handles HTTPS, CORS, and
-an optional client token. Each backend manages its own models and GPU memory.
+llama-trunk is a single static-binary, OpenAI-compatible gateway written in
+Go. It unifies local and remote inference backends behind one endpoint,
+chains gateways across multiple machines, and supervises local backend
+processes without requiring Python or Docker. Each backend manages its own
+models and GPU memory. Use your API client or the optional browser chat UI.
 
-## How routing works
+## Why llama-trunk?
+
+- **Single static binary:** one native executable for Linux, macOS, and
+  Windows on amd64 and arm64, with no runtime dependencies.
+- **Prefix-based routing & chaining:** route model requests across hosts
+  (e.g. `m5pro/embed`, `rtx3080/speech/whisper`).
+- **Process supervision:** `exec` nodes are started at boot, their output is
+  relayed to the log, and the whole process tree is terminated with the
+  gateway.
+- **TLS and access control:** TLS termination, custom CA bundles, CORS
+  policies, one optional client token (`server.api_key`), and per-node
+  bearer tokens.
+
+## Routing architecture
+
+Clients send a model ID to the entry gateway. The arrows from each gateway
+show the ID it forwards to the next server.
 
 ```mermaid
-graph LR
-    accTitle: Request routing through llama-trunk
-    accDescr: A client connects to llama-trunk, which routes requests to a home backend, a standalone server, or another gateway.
-    client["API client or chat UI"] --> trunk["llama-trunk"]
-    trunk -->|llama| home["Home backend"]
-    trunk -->|embed| metal["m5pro: OpenAI-compatible server"]
-    trunk -->|speech/whisper| gpu["rtx3080: llama-trunk"]
-    gpu -->|whisper| speech["speech: transcription server"]
+flowchart TD
+    accTitle: Model routing through two llama-trunk gateways
+    accDescr: Bare model IDs go to the home backend. Named nodes receive the model ID with their prefix removed. The rtx3080 gateway removes a second prefix before forwarding to speech.
+
+    client(["API client or chat UI"])
+    entry["Entry gateway (llama-trunk)"]
+    home["default (home backend)"]
+    metal["m5pro (embeddings backend)"]
+    gpu["rtx3080 (llama-trunk)"]
+    speech["speech (transcription backend)"]
+
+    client -->|"Requested model ID"| entry
+    entry -->|"llama"| home
+    entry -->|"embed"| metal
+    entry -->|"speech/whisper"| gpu
+    gpu -->|"whisper"| speech
+
+    classDef gateway stroke:#3b82f6,stroke-width:2px
+    class entry,gpu gateway
 ```
 
-A model ID without a node prefix, such as `llama`, goes to the home backend
-(`default`). A model ID like `m5pro/embed` goes to the node named `m5pro`,
-which receives `embed`. You can chain gateways the same way. A request for
-`rtx3080/speech/whisper` reaches the `speech` node as `whisper`. If a request
-names an unknown node or needs a home backend you haven't set up, the
-router returns HTTP 400.
+- **Home backend.** Send `llama` to route it unchanged to `default`.
+- **Named backend.** Send `m5pro/embed` to route `embed` to `m5pro`.
+- **Chained gateways.** Send `rtx3080/speech/whisper`. The entry gateway
+  sends `speech/whisper` to `rtx3080`, which sends `whisper` to `speech`.
 
-`GET /v1/models` lists models using the IDs clients should send back. The
-router fetches catalogs concurrently and skips models from unreachable nodes.
-Catalog and topology discovery stop at a depth of six.
+An unknown node prefix or a request for a bare model ID without a configured
+home backend returns HTTP 400.
+
+`GET /v1/models` lists the IDs clients should use. The router fetches and
+caches catalogs concurrently and skips unreachable nodes. Catalog and
+topology discovery stop at a depth of six.
 
 ## Quick start
 
-Prerequisites
+Start an OpenAI-compatible backend at `http://127.0.0.1:8080`.
 
-- Git, Bash, and Make.
-- Go 1.26.12 or newer on `PATH`. See [go.mod](go.mod) for the minimum version.
-- An OpenAI-compatible backend listening at `http://127.0.0.1:8080`.
+### Build from source
+
+Install Git, Bash, Make, and Go 1.26.12 or newer. Put Go on `PATH`.
+See [go.mod](go.mod) for the minimum version.
 
 Run the following script in Bash to clone, configure, build, and start the
 router. Replace the client token before running it. If your backend requires a
@@ -87,6 +117,21 @@ This example listens on loopback. For HTTPS, set both `server.tls_cert` and
 `server.tls_key`. See [the full example](config.example.yaml) and
 [configuration schema](config.schema.json) for the available settings.
 
+### Use a release archive on Linux or macOS
+
+Download and extract the archive for your platform from
+[Releases](https://github.com/cz-jcode/llama-trunk/releases). Save the YAML
+from the source example as `config.yaml` alongside the executable. If your
+backend requires a token, add and export `SWITCH_TOKEN` as described above.
+Run these commands from the extracted directory so the chat paths resolve.
+
+```bash
+export LLAMA_TRUNK_TOKEN='replace-with-your-own-token'
+./llama-trunk serve config.yaml
+```
+
+Open [the chat UI](http://127.0.0.1:18080/) or use the model-listing command above.
+
 ### Windows
 
 Extract the Windows release ZIP, or clone the repository and build from
@@ -123,17 +168,14 @@ machines and select a different topology on each.
   served by named nodes.
 - **`nodes`** is an optional list of named upstreams. Each can point to
   an OpenAI-compatible server or another gateway.
-- **`export_logs`** is optional and defaults to `false`. It enables
-  `/trunk/v1/logs` for the selected topology. It is only effective when
-  logs exist: relayed output of an `exec` node or a chained trunk with its
-  own exec logs; pure remote backends produce none.
+- **`export_logs`** enables [log streaming](#logs) for the selected
+  topology and defaults to `false`.
 
 Configure at least one backend in `default` or `nodes`.
 
 ### Node parameters
 
-These settings apply both to `default` and to each entry under `nodes`;
-`export_logs` is the exception — it is set per topology.
+These settings apply both to `default` and to each entry under `nodes`.
 
 | Parameter | Required? | Default | What it does |
 | --- | --- | --- | --- |
@@ -146,7 +188,6 @@ These settings apply both to `default` and to each entry under `nodes`;
 | `insecure` | No | `false` | Set to `true` to skip HTTPS certificate and hostname verification for this backend. |
 | `cache_seconds` | No | `5` | How long to reuse a fetched model catalog. Set to `0` to use the default. |
 | `timeout_seconds` | No | `5` | Time limit for fetching the catalog, including any follow-up probe to identify the backend type. Set to `0` to use the default. |
-| `export_logs` | No | `false` | Topology-level switch, listed here for discoverability: exposes `/trunk/v1/logs`. Valid only for `exec` backends — their relayed output (or a chained trunk with its own exec logs); pure remote nodes produce none. |
 
 For plain HTTP or HTTPS with a certificate trusted by the system, omit
 `ca_file` and `insecure`. For HTTPS with a private CA, set
@@ -199,7 +240,10 @@ to the value of `LLAMA_TRUNK_TOKEN` on the GPU machine.
 Use `GET /trunk/v1/topology` to inspect the discovered tree and
 `GET /v1/models` to confirm the model IDs available to clients.
 
-## API and logs
+## Management & OpenAI endpoints
+
+The [OpenAPI specification](docs/openapi.yaml) documents the `/trunk/v1`
+endpoints, including the SSE log stream and the JSON-RPC page reader.
 
 | Path | Purpose |
 | --- | --- |
@@ -210,6 +254,34 @@ Use `GET /trunk/v1/topology` to inspect the discovered tree and
 | `/trunk/v1/mcp` | Authenticated MCP endpoint for reading public pages. |
 
 Token-protected endpoints accept `Authorization: Bearer …` or `X-Api-Key`.
+
+### Logs
+
+To expose `/trunk/v1/logs`, set `export_logs: true` in the active topology.
+Access is limited to loopback and directly connected subnets, with token
+authentication if configured.
+
+- If the topology has a `default` backend, the router forwards log
+  requests to that backend's `/admin/logs`, whether the backend was
+  started by the router or separately.
+- If the topology has no `default` backend and has local `exec` nodes,
+  the router streams output from those processes.
+- Otherwise, the router tries to relay logs from a chained trunk. Enable
+  `export_logs` on each trunk in the path.
+
+## Built-in chat UI (optional)
+
+Open `/` for the chat UI. The release archive includes the HTML and assets
+in `chat/`. The router loads them from disk and serves assets under
+`/chat/` without a separate build step. For headless deployments, set
+`ui.enabled: false`.
+
+The chat renders Markdown with tables, code blocks, and clickable links and
+shows background tool activity. Enable the stall guard in Settings to get
+a **Nudge** button when a request stops producing output. The timeout is
+configurable and defaults to 30 seconds.
+
+![Chat UI showing recent conversations, a Go SSE example, and the discovered topology](docs/screens/chat-features.png)
 
 ### Web tools in chat
 
@@ -275,13 +347,6 @@ the transcript to the draft. Recording requires HTTPS or localhost and
 a supported browser. Audio is sent to this router when you select a file
 or stop a recording. Leave the setting empty to hide these controls.
 
-### Logs
-
-To expose `/trunk/v1/logs`, set `export_logs: true` in the active topology.
-Access is limited to loopback and directly connected subnets, with token
-authentication if configured. For log relay through chained trunks, enable
-`export_logs` on each trunk in the path.
-
 ## Development
 
 [go.mod](go.mod) specifies the minimum Go version. Run `make test` and
@@ -293,13 +358,3 @@ and arm64. CI runs the test suite on Linux and Windows.
 
 [MIT](LICENSE), © cz.jcode. Includes code derived from llama-switch
 (© Sukarn, MIT). See [NOTICE](NOTICE) for attribution.
-
-## Chat UI
-
-The router ships a self-contained chat UI at `/chat` — no build step, no
-external assets. It renders Markdown with tables, code blocks, and
-clickable links, surfaces background tool activity, and offers an opt-in
-stall guard that nudges a stuck request (timeout in seconds in Settings,
-default 30).
-
-![Chat UI answering a programming question with a Go code block](docs/screens/chat-features.png)

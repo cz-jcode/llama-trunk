@@ -32,6 +32,8 @@ archives:
       - LICENSE
       - NOTICE
       - config.example.yaml
+      - docs/openapi.yaml
+      - docs/screens/chat-features.png
       - chat/**/*
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
 

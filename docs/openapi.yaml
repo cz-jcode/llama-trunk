@@ -1,0 +1,527 @@
+openapi: 3.1.1
+info:
+  title: llama-trunk API
+  version: '1.0'
+  description: |
+    Management and page reader endpoints exposed by llama-trunk under
+    `/trunk/v1`. Set the server URL to the router's listener if it differs
+    from the quick start.
+servers:
+  - url: http://127.0.0.1:18080
+    description: Quick start listener
+security:
+  - bearerToken: []
+  - apiKey: []
+  - {}
+tags:
+  - name: Management
+  - name: Page reader
+
+paths:
+  /trunk/v1/health:
+    get:
+      operationId: getTrunkHealth
+      tags: [Management]
+      summary: Check router liveness
+      description: Requires the client token when configured. The public liveness probe is available at `/health`.
+      responses:
+        '200':
+          description: The router is running.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: ok }
+              example: { status: ok }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /trunk/v1/status:
+    get:
+      operationId: getTrunkStatus
+      tags: [Management]
+      summary: Get the router identity and backend reachability
+      parameters:
+        - $ref: '#/components/parameters/UpstreamDepth'
+      responses:
+        '200':
+          description: Router identity, active topology, and backend reachability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /trunk/v1/topology:
+    get:
+      operationId: getTrunkTopology
+      tags: [Management]
+      summary: Get the discovered topology tree
+      description: Reports both gateway and plain OpenAI-compatible nodes. Discovery is capped at six upstream hops.
+      parameters:
+        - $ref: '#/components/parameters/UpstreamDepth'
+      responses:
+        '200':
+          description: Topology rooted at this router. Unreachable nodes are reported in the tree.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Topology'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /trunk/v1/loaded:
+    get:
+      operationId: listLoadedModels
+      tags: [Management]
+      summary: List models reported as loaded
+      description: Includes catalog entries whose backend reports `status.value` as `loaded`.
+      parameters:
+        - $ref: '#/components/parameters/UpstreamDepth'
+      responses:
+        '200':
+          description: Loaded models with their routable IDs and backend paths.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoadedModels'
+              example:
+                object: list
+                data:
+                  - { id: rtx3080/speech/whisper, status: loaded, via: rtx3080/speech }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /trunk/v1/logs:
+    get:
+      operationId: streamTrunkLogs
+      tags: [Management]
+      summary: Stream backend logs
+      description: |
+        Available when the active topology enables `export_logs`. Access is
+        limited to loopback and directly connected subnets. The router relays
+        the default backend's `/admin/logs` when configured. Otherwise it
+        streams local exec output or tries to relay a chained trunk's logs.
+        Relayed responses preserve the upstream status and body.
+      parameters:
+        - $ref: '#/components/parameters/UpstreamDepth'
+      responses:
+        '200':
+          description: Server-sent events. Local exec output uses one JSON-encoded string per data event.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              example: "data: \"Backend started\"\n\n"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The client is outside the permitted networks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrunkError'
+        '404':
+          description: Log export is disabled or the upstream log endpoint returned 404.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrunkError'
+            text/plain:
+              schema:
+                type: string
+        '502':
+          description: The router could not forward the log request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrunkError'
+        '503':
+          description: No local or chained log source is available.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrunkError'
+        default:
+          description: Other status and body returned by a relayed log source.
+  /trunk/v1/mcp:
+    post:
+      operationId: sendPageReaderRequest
+      tags: [Page reader]
+      summary: Send a JSON-RPC message to the embedded page reader
+      description: |
+        Available when `server.api_key` is set and `server.page_reader` is
+        enabled. Browser requests with an Origin header must use the router's
+        own origin. Request bodies are limited to 24 KiB.
+
+        Supported methods are `initialize` (legacy), `server/discover`,
+        `ping`, `tools/list`, and `tools/call`. The available tool,
+        `read_web_pages`, accepts one to four public HTTP(S) URLs.
+        Requests without an ID are acknowledged without invoking tools.
+      security:
+        - bearerToken: []
+        - apiKey: []
+      parameters:
+        - name: MCP-Protocol-Version
+          in: header
+          description: May also be supplied in the request's protocol metadata.
+          schema:
+            type: string
+            enum: ['2026-07-28', '2025-11-25', '2025-06-18']
+        - name: Mcp-Method
+          in: header
+          description: Required with protocol version 2026-07-28 and must match the JSON-RPC method.
+          schema:
+            type: string
+        - name: Mcp-Name
+          in: header
+          description: Required for tools/call with protocol version 2026-07-28 and must match the tool name.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RpcRequest'
+            examples:
+              discover:
+                value: { jsonrpc: '2.0', id: 1, method: server/discover }
+              readPages:
+                value:
+                  jsonrpc: '2.0'
+                  id: 2
+                  method: tools/call
+                  params:
+                    name: read_web_pages
+                    arguments:
+                      urls: ['https://example.org/']
+      responses:
+        '200':
+          description: JSON-RPC result for the requested method.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RpcResult'
+        '202':
+          description: Notification accepted. The response has no body.
+        '400':
+          description: Unreadable body, invalid JSON-RPC, unsupported protocol version, or invalid tool parameters.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RpcError'
+            text/plain:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The request used a disallowed browser origin.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: The page reader is disabled or the JSON-RPC method was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RpcError'
+            text/plain:
+              schema:
+                type: string
+        '413':
+          description: The request body exceeds 24 KiB.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '415':
+          description: The endpoint requires application/json.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+components:
+  securitySchemes:
+    bearerToken:
+      type: http
+      scheme: bearer
+      description: Client token configured by `server.api_key`.
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+      description: Alternative header for the same client token. Authorization takes precedence when both headers are supplied.
+  parameters:
+    UpstreamDepth:
+      name: X-Upstream-Depth
+      in: header
+      description: Hop count used by chained routers during discovery. Omit for direct client requests.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+  responses:
+    Unauthorized:
+      description: The configured client token is missing or invalid.
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+          example: 'Bearer realm="llama-trunk"'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TrunkError'
+          example: { success: false, error: missing or invalid API key }
+  schemas:
+    TrunkError:
+      type: object
+      required: [success, error]
+      properties:
+        success: { const: false }
+        error: { type: string }
+    RouterIdentity:
+      type: object
+      required: [host, port, name]
+      properties:
+        host:
+          type: string
+          description: Configured bind address.
+        port: { type: integer }
+        name:
+          type: string
+          description: OS hostname.
+    BackendReachability:
+      type: object
+      required: [url, reachable]
+      properties:
+        url: { type: string }
+        reachable: { type: boolean }
+    Status:
+      type: object
+      required: [name, version, node, ui, topology, nodes]
+      properties:
+        name: { const: llama-trunk }
+        version: { type: string }
+        node:
+          $ref: '#/components/schemas/RouterIdentity'
+        ui: { type: boolean }
+        topology:
+          type: string
+          description: Active topology name.
+        description: { type: string }
+        default:
+          $ref: '#/components/schemas/BackendReachability'
+        nodes:
+          # checkov:skip=CKV_OPENAPI_21:Response size follows the operator's configured topology.
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/BackendReachability'
+              - type: object
+                required: [name]
+                properties:
+                  name: { type: string }
+    Memory:
+      type: [object, 'null']
+      description: Reported process and host memory in MiB. Null indicates unavailable data.
+      properties:
+        ram_used_mib: { type: integer }
+        ram_total_mib: { type: integer }
+        vram_used_mib: { type: integer }
+        vram_total_mib: { type: integer }
+    HomeModels:
+      description: |
+        Plain OpenAI-compatible backends supply an array of model IDs from
+        their catalog. Gateways supply their own home backend data, which
+        can vary by implementation and may be null.
+      examples:
+        - [llama]
+        - null
+    Topology:
+      type: object
+      required: [node, upstreams]
+      properties:
+        node:
+          allOf:
+            - $ref: '#/components/schemas/RouterIdentity'
+            - type: object
+              required: [state, kind, memory]
+              properties:
+                state: { const: up }
+                kind: { const: gateway }
+                memory:
+                  $ref: '#/components/schemas/Memory'
+        description: { type: string }
+        homeExec: { type: boolean }
+        homeState: { enum: [up, down] }
+        default:
+          $ref: '#/components/schemas/HomeModels'
+        memory:
+          $ref: '#/components/schemas/Memory'
+        upstreams:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Upstream'
+              - required: [name, url, exec, state]
+    Upstream:
+      type: object
+      description: Discovered backend. Nested entries come from the upstream gateway and can omit fields.
+      properties:
+        name: { type: string }
+        url: { type: string }
+        exec: { type: boolean }
+        state: { enum: [up, down, untested] }
+        kind: { enum: [gateway, v1] }
+        error: { type: string }
+        node:
+          type: [object, 'null']
+          description: Node identity supplied by the upstream gateway.
+        default:
+          $ref: '#/components/schemas/HomeModels'
+        memory:
+          $ref: '#/components/schemas/Memory'
+        upstreams:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/Upstream'
+    LoadedModels:
+      type: object
+      required: [object, data]
+      properties:
+        object: { const: list }
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, status, via]
+            properties:
+              id: { type: string }
+              status: { const: loaded }
+              via:
+                type: string
+                description: Backend path or `default` for the home backend.
+    RpcRequest:
+      type: object
+      required: [jsonrpc, method]
+      properties:
+        jsonrpc: { const: '2.0' }
+        id:
+          type: [string, number]
+          description: Omit for notifications.
+        method:
+          type: string
+          minLength: 1
+        params:
+          type: [object, 'null']
+          properties:
+            protocolVersion:
+              type: string
+              description: Requested version for legacy initialization.
+            name: { type: string }
+            arguments:
+              type: object
+              properties:
+                urls:
+                  type: array
+                  minItems: 1
+                  maxItems: 4
+                  items:
+                    type: string
+                  description: Public HTTP(S) URLs. Each URL is limited to 2048 bytes.
+            _meta:
+              type: object
+              properties:
+                io.modelcontextprotocol/protocolVersion:
+                  type: string
+                  description: With protocol version 2026-07-28, this field must match the negotiated version.
+      if:
+        required: [id]
+        properties:
+          method: { const: tools/call }
+      then:
+        required: [params]
+        properties:
+          params:
+            type: object
+            required: [name, arguments]
+            properties:
+              name: { const: read_web_pages }
+              arguments:
+                required: [urls]
+    RpcResult:
+      type: object
+      required: [jsonrpc, id, result]
+      properties:
+        jsonrpc: { const: '2.0' }
+        id: { type: [string, number] }
+        result:
+          type: object
+          description: Method-specific result. The content fields describe a page reader tool call.
+          properties:
+            resultType: { const: complete }
+            _meta: { type: object }
+            protocolVersion: { type: string }
+            serverInfo: { type: object }
+            capabilities: { type: object }
+            supportedVersions:
+              type: array
+              items: { type: string }
+            ttlMs: { type: integer }
+            cacheScope: { const: private }
+            tools:
+              type: array
+              items: { type: object }
+            content:
+              type: array
+              items:
+                type: object
+                required: [type, text]
+                properties:
+                  type: { const: text }
+                  text:
+                    type: string
+                    description: JSON-encoded copy of structuredContent.
+            structuredContent:
+              type: object
+              required: [pages]
+              properties:
+                pages:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/PageResult'
+    PageResult:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string }
+        final_url: { type: string }
+        title: { type: string }
+        markdown: { type: string }
+        links:
+          type: array
+          items:
+            type: object
+            required: [label, url]
+            properties:
+              label: { type: string }
+              url: { type: string }
+        truncated: { type: boolean }
+        error: { type: string }
+    RpcError:
+      type: object
+      required: [jsonrpc, id, error]
+      properties:
+        jsonrpc: { const: '2.0' }
+        id: { type: [string, number, 'null'] }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: integer }
+            message: { type: string }
+            data: {}
