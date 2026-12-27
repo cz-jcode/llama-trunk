@@ -124,9 +124,17 @@ func parsePageURL(raw string) (*url.URL, error) {
 		if !isPublicPageIP(addr) {
 			return nil, errors.New("private or special-use addresses are not allowed")
 		}
-	} else if !strings.Contains(host, ".") || strings.HasSuffix(host, ".localhost") ||
-		strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") || strings.Contains(host, "%") {
-		return nil, errors.New("use a public internet hostname")
+	} else {
+		// Structural hostname validation: at least two non-empty labels and no
+		// special-use final label. Substring checks here would be bypassable.
+		labels := strings.Split(host, ".")
+		if len(labels) < 2 || labels[len(labels)-1] == "" {
+			return nil, errors.New("use a public internet hostname")
+		}
+		switch labels[len(labels)-1] {
+		case "localhost", "local", "internal":
+			return nil, errors.New("use a public internet hostname")
+		}
 	}
 	target.Fragment = ""
 	target.RawFragment = ""
@@ -197,6 +205,13 @@ func (pr *pageReader) readPage(ctx context.Context, target *url.URL) (pageResult
 	}
 	req.Header.Set("Accept", "text/html, application/xhtml+xml, text/markdown, text/plain;q=0.9")
 	req.Header.Set("User-Agent", "llama-trunk-page-reader")
+	// The URL is caller-provided, but parsePageURL and dialPublicPage confine
+	// every request to a public internet host: http/https only, no credentials,
+	// default ports only, private and special-use ranges rejected at parse and
+	// dial time, the connection pinned to the validated address (no DNS
+	// rebinding), redirects re-validated and capped. This fetcher exists to
+	// read public pages, so the request-forgery alert is a false positive.
+	// codeql[go/request-forgery]
 	resp, err := pr.client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -213,7 +228,9 @@ func (pr *pageReader) readPage(ctx context.Context, target *url.URL) (pageResult
 		}
 		return result, fmt.Errorf("could not open page: %w", err)
 	}
-	defer resp.Body.Close()
+	// The close error is not actionable: the body is bounded and the
+	// transport disables keep-alives, so the connection dies anyway.
+	defer func() { _ = resp.Body.Close() }()
 	result.FinalURL = resp.Request.URL.String()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return result, fmt.Errorf("page returned HTTP %d", resp.StatusCode)

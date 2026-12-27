@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -39,31 +40,69 @@ func (ps *ProxyServer) handlePageMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	if !ps.pageMCPAccess(w, r) {
+		return
+	}
+	body, ok := pageMCPReadBody(w, r)
+	if !ok {
+		return
+	}
+	request, params, ok := pageMCPDecode(w, body)
+	if !ok {
+		return
+	}
+	modern, ok := pageMCPNegotiate(w, r, request, params)
+	if !ok {
+		return
+	}
+	if len(request.ID) == 0 {
+		// Notifications must not trigger tools or receive a JSON-RPC response.
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	result, ok := ps.pageMCPInvoke(r.Context(), w, request, params, modern)
+	if !ok {
+		return
+	}
+	writePageRPC(w, http.StatusOK, request.ID, "result", result)
+}
+
+// pageMCPAccess enforces origin, token, method and content-type gating.
+func (ps *ProxyServer) pageMCPAccess(w http.ResponseWriter, r *http.Request) bool {
 	if origin := r.Header.Values("Origin"); len(origin) != 0 {
 		parsed, err := url.Parse(origin[0])
 		if len(origin) != 1 || err != nil || !strings.EqualFold(parsed.Host, r.Host) || parsed.User != nil ||
 			(parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
 			http.Error(w, "MCP requires the router's own browser origin", http.StatusForbidden)
-			return
+			return false
 		}
 	}
 	if !ps.authenticate(w, r) {
-		return
+		return false
 	}
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, "MCP uses HTTP POST", http.StatusMethodNotAllowed)
-		return
+		return false
 	}
 	if contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); contentType != "application/json" {
 		http.Error(w, "MCP requires application/json", http.StatusUnsupportedMediaType)
-		return
+		return false
 	}
+	return true
+}
 
-	// The inference listener permits long-lived streams. Bound reads on this endpoint.
+// pageMCPReadBody bounds the request body read; the inference listener
+// otherwise permits long-lived streams.
+func pageMCPReadBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	controller := http.NewResponseController(w)
 	_ = controller.SetReadDeadline(time.Now().Add(5 * time.Second))
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, pageMCPBodyMax))
+	// The request body is owned by the net/http server, which closes r.Body
+	// when the handler returns; the MaxBytesReader wrapper is an io.Reader
+	// with no Close, so no execution path leaks a resource here.
+	//noinspection GoResourceLeak
+	limited := http.MaxBytesReader(w, r.Body, pageMCPBodyMax)
+	body, err := io.ReadAll(limited)
 	_ = controller.SetReadDeadline(time.Time{})
 	if err != nil {
 		var tooLarge *http.MaxBytesError
@@ -72,54 +111,66 @@ func (ps *ProxyServer) handlePageMCP(w http.ResponseWriter, r *http.Request) {
 		} else {
 			http.Error(w, "Could not read MCP request", http.StatusBadRequest)
 		}
-		return
+		return nil, false
 	}
+	return body, true
+}
 
+type pageMCPArgs struct {
+	URLs []string `json:"urls"`
+}
+
+type pageMCPMeta struct {
+	ProtocolVersion string `json:"io.modelcontextprotocol/protocolVersion"`
+}
+
+type pageMCPParams struct {
+	ProtocolVersion string      `json:"protocolVersion"`
+	Name            string      `json:"name"`
+	Arguments       pageMCPArgs `json:"arguments"`
+	Meta            pageMCPMeta `json:"_meta"`
+}
+
+func pageMCPDecode(w http.ResponseWriter, body []byte) (pageRPCRequest, pageMCPParams, bool) {
+	var params pageMCPParams
 	var request pageRPCRequest
 	if err := json.Unmarshal(body, &request); err != nil {
 		writePageRPCError(w, http.StatusBadRequest, nil, -32700, "Invalid JSON", nil)
-		return
+		return request, params, false
 	}
 	if request.JSONRPC != "2.0" || request.Method == "" || !pageRPCIDValid(request.ID) {
 		writePageRPCError(w, http.StatusBadRequest, nil, -32600, "Invalid JSON-RPC request", nil)
-		return
-	}
-	var params struct {
-		ProtocolVersion string `json:"protocolVersion"`
-		Name            string `json:"name"`
-		Arguments       struct {
-			URLs []string `json:"urls"`
-		} `json:"arguments"`
-		Meta struct {
-			ProtocolVersion string `json:"io.modelcontextprotocol/protocolVersion"`
-		} `json:"_meta"`
+		return request, params, false
 	}
 	if len(request.Params) != 0 && json.Unmarshal(request.Params, &params) != nil {
 		writePageRPCError(w, http.StatusBadRequest, request.ID, -32602, "Invalid parameters", nil)
-		return
+		return request, params, false
 	}
+	return request, params, true
+}
+
+// pageMCPNegotiate negotiates the MCP protocol version and reports whether the
+// modern header set applies.
+func pageMCPNegotiate(w http.ResponseWriter, r *http.Request, request pageRPCRequest, params pageMCPParams) (bool, bool) {
 	version := r.Header.Get("MCP-Protocol-Version")
 	if version == "" && params.Meta.ProtocolVersion != "" {
-		writePageRPCError(w, http.StatusBadRequest, request.ID, -32020, "Missing MCP-Protocol-Version header", nil)
-		return
+		version = params.Meta.ProtocolVersion
 	}
 	if version != "" && !supportedPageMCPVersion(version) {
 		writePageRPCError(w, http.StatusBadRequest, request.ID, -32022, "Unsupported protocol version",
 			map[string]any{"supported": pageMCPVersions, "requested": version})
-		return
+		return false, false
 	}
 	modern := version == pageMCPVersion
 	if modern && (params.Meta.ProtocolVersion != version || r.Header.Get("Mcp-Method") != request.Method ||
 		(request.Method == "tools/call" && !pageMCPNameMatches(r.Header.Get("Mcp-Name"), params.Name))) {
 		writePageRPCError(w, http.StatusBadRequest, request.ID, -32020, "MCP headers do not match the request", nil)
-		return
+		return false, false
 	}
-	if len(request.ID) == 0 {
-		// Notifications must not trigger tools or receive a JSON-RPC response.
-		w.WriteHeader(http.StatusAccepted)
-		return
-	}
+	return modern, true
+}
 
+func (ps *ProxyServer) pageMCPInvoke(ctx context.Context, w http.ResponseWriter, request pageRPCRequest, params pageMCPParams, modern bool) (map[string]any, bool) {
 	server := map[string]string{"name": "llama-trunk", "version": ps.version}
 	capabilities := map[string]any{"tools": map[string]any{}}
 	result := map[string]any{}
@@ -131,7 +182,7 @@ func (ps *ProxyServer) handlePageMCP(w http.ResponseWriter, r *http.Request) {
 	case "initialize":
 		if modern {
 			writePageRPCError(w, http.StatusNotFound, request.ID, -32601, "Method not found", nil)
-			return
+			return nil, false
 		}
 		negotiated := params.ProtocolVersion
 		if negotiated == pageMCPVersion || !supportedPageMCPVersion(negotiated) {
@@ -152,18 +203,18 @@ func (ps *ProxyServer) handlePageMCP(w http.ResponseWriter, r *http.Request) {
 		if params.Name != pageToolName || len(params.Arguments.URLs) == 0 || len(params.Arguments.URLs) > pageReadMaxURLs {
 			writePageRPCError(w, http.StatusBadRequest, request.ID, -32602,
 				"read_web_pages requires between 1 and 4 URLs", nil)
-			return
+			return nil, false
 		}
-		pages := ps.pageReader.readPages(r.Context(), params.Arguments.URLs)
+		pages := ps.pageReader.readPages(ctx, params.Arguments.URLs)
 		structured := map[string]any{"pages": pages}
 		content, _ := json.Marshal(structured)
 		result["content"] = []map[string]string{{"type": "text", "text": string(content)}}
 		result["structuredContent"] = structured
 	default:
 		writePageRPCError(w, http.StatusNotFound, request.ID, -32601, "Method not found", nil)
-		return
+		return nil, false
 	}
-	writePageRPC(w, http.StatusOK, request.ID, "result", result)
+	return result, true
 }
 
 func pageRPCIDValid(id json.RawMessage) bool {
