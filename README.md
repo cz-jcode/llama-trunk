@@ -124,13 +124,16 @@ machines and select a different topology on each.
 - **`nodes`** is an optional list of named upstreams. Each can point to
   an OpenAI-compatible server or another gateway.
 - **`export_logs`** is optional and defaults to `false`. It enables
-  `/trunk/v1/logs` for the selected topology.
+  `/trunk/v1/logs` for the selected topology. It is only effective when
+  logs exist: relayed output of an `exec` node or a chained trunk with its
+  own exec logs; pure remote backends produce none.
 
 Configure at least one backend in `default` or `nodes`.
 
 ### Node parameters
 
-These settings apply both to `default` and to each entry under `nodes`.
+These settings apply both to `default` and to each entry under `nodes`;
+`export_logs` is the exception — it is set per topology.
 
 | Parameter | Required? | Default | What it does |
 | --- | --- | --- | --- |
@@ -143,6 +146,7 @@ These settings apply both to `default` and to each entry under `nodes`.
 | `insecure` | No | `false` | Set to `true` to skip HTTPS certificate and hostname verification for this backend. |
 | `cache_seconds` | No | `5` | How long to reuse a fetched model catalog. Set to `0` to use the default. |
 | `timeout_seconds` | No | `5` | Time limit for fetching the catalog, including any follow-up probe to identify the backend type. Set to `0` to use the default. |
+| `export_logs` | No | `false` | Topology-level switch, listed here for discoverability: exposes `/trunk/v1/logs`. Valid only for `exec` backends — their relayed output (or a chained trunk with its own exec logs); pure remote nodes produce none. |
 
 For plain HTTP or HTTPS with a certificate trusted by the system, omit
 `ca_file` and `insecure`. For HTTPS with a private CA, set
@@ -289,3 +293,13 @@ and arm64. CI runs the test suite on Linux and Windows.
 
 [MIT](LICENSE), © cz.jcode. Includes code derived from llama-switch
 (© Sukarn, MIT). See [NOTICE](NOTICE) for attribution.
+
+## Chat UI
+
+The router ships a self-contained chat UI at `/chat` — no build step, no
+external assets. It renders Markdown with tables, code blocks, and
+clickable links, surfaces background tool activity, and offers an opt-in
+stall guard that nudges a stuck request (timeout in seconds in Settings,
+default 30).
+
+![Chat UI answering a programming question with a Go code block](docs/screens/chat-features.png)
