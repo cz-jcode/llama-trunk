@@ -54,3 +54,23 @@ jobs:
 
       - name: coverage summary
         run: go tool cover -func=coverage.out | tail -n 1 >> "$GITHUB_STEP_SUMMARY"
+
+  test-windows:
+    name: Test Windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: build and run
+        run: |
+          go build -o bin/llama-trunk.exe ./src
+          .\bin\llama-trunk.exe -help
+
+      - name: test
+        run: go test -count=1 ./src

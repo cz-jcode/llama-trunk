@@ -15,6 +15,7 @@ import (
 var version = "0.1.0"
 
 func main() {
+	runExecChild()
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "llama-trunk %s — lightweight OpenAI router front\n\n", version)
 		fmt.Fprintf(os.Stderr, "usage: llama-trunk [serve] [config]\n\n")
@@ -45,11 +46,6 @@ func main() {
 	logger := NewLogger()
 	ps := NewProxyServer(cfg, logger, version)
 
-	// Spawn any node that declares `exec`; killed on shutdown below.
-	sup := NewSupervisor(logger)
-	sup.Start(cfg)
-	ps.sup = sup
-
 	if cfg.UI.enabled() {
 		if cfg.UI.HTML != "" {
 			if err := ps.loadChatHTML(cfg.UI.HTML); err != nil {
@@ -69,6 +65,9 @@ func main() {
 	// sup.Stop() always runs to completion before exit, so no orphan process.
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	sup := NewSupervisor(logger)
+	sup.Start(cfg)
+	ps.sup = sup
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- ps.ListenAndServe() }()
 

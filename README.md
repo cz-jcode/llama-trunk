@@ -87,6 +87,30 @@ This example listens on loopback. For HTTPS, set both `server.tls_cert` and
 `server.tls_key`. See [the full example](config.example.yaml) and
 [configuration schema](config.schema.json) for the available settings.
 
+### Windows
+
+Extract the Windows release ZIP, or clone the repository and build from
+PowerShell with Go on `PATH`.
+
+```powershell
+git clone https://github.com/cz-jcode/llama-trunk.git
+Set-Location llama-trunk
+go build -o llama-trunk.exe ./src
+```
+
+Save the YAML from the Quick start above as `config.yaml` alongside the
+executable. From that directory, set the token and start the router.
+
+```powershell
+$env:LLAMA_TRUNK_TOKEN = 'replace-with-your-own-token'
+.\llama-trunk.exe serve config.yaml
+```
+
+Use an `exec` argument list for a native backend executable, for example
+`exec: ['C:\Models\llama-server.exe', '--port', '8080']`. Windows stops
+the entire managed process tree when the router exits. Local process RAM
+and VRAM figures are unavailable on Windows.
+
 ## Configure a topology
 
 A topology defines the backends a router can reach. Set `TOPOLOGY` to pick
@@ -113,7 +137,7 @@ These settings apply both to `default` and to each entry under `nodes`.
 | `url` | Yes | | Base URL of the backend, starting with `http://` or `https://`. The router appends API paths such as `/v1/models`. |
 | `name` | Yes under `nodes`. Optional for `default`. | Unset | Under `nodes`, this becomes the model ID prefix. Names in the list must be unique and cannot contain `/`. On `default`, it only labels the backend. |
 | `api_key` | No | Unset | Token sent to this backend as `Authorization: Bearer …`. An empty value sends no token. |
-| `exec` | No | Unset | Starts a local backend process and stops its process group when the router shuts down. Use an argument list to launch directly or a string to run through `sh -c`. When omitted, the router connects to an already running backend. |
+| `exec` | No | Unset | Starts a local backend process and stops its process tree when the router shuts down. Use an argument list to launch directly, or a string to run through `sh -c` on Unix or `cmd.exe` on Windows. When omitted, the router connects to an already running backend. |
 | `retries` | No | `0` | Number of times to restart an `exec` process after it exits. With `0`, it runs once. |
 | `ca_file` | No | Unset | Path to a PEM file containing trusted CA certificates. Adds those certificates to the system roots used to verify this HTTPS backend. The router validates the file at startup. |
 | `insecure` | No | `false` | Set to `true` to skip HTTPS certificate and hostname verification for this backend. |
@@ -205,9 +229,9 @@ authentication if configured. For log relay through chained trunks, enable
 ## Development
 
 [go.mod](go.mod) specifies the minimum Go version. Run `make test` and
-`make vet` to check changes. Release builds target Linux and macOS on
-amd64 and arm64. Windows is unsupported because process supervision uses Unix
-process groups.
+`make vet` to check changes. In PowerShell, run `go test ./src` and
+`go vet ./src`. Release builds target Linux, macOS, and Windows on amd64
+and arm64. CI runs the test suite on Linux and Windows.
 
 ## License
 

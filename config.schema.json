@@ -85,7 +85,7 @@
         "url": { "type": "string", "pattern": "^https?://" },
         "api_key": { "type": "string" },
         "exec": {
-          "description": "Executable (binary or script) that runs this node. The router spawns it at start, relays its output to the log, and kills the tree on shutdown. Optional — without it the node is a remote server reached by url. A string runs via sh -c (shell parses args); a list is exec'd directly.",
+          "description": "Executable (binary or script) that runs this node. The router spawns it at start, relays its output to the log, and kills the tree on shutdown. Optional — without it the node is a remote server reached by url. A string runs through sh -c on Unix or cmd.exe on Windows. An argument list launches the executable directly.",
           "oneOf": [
             { "type": "string" },
             { "type": "array", "items": { "type": "string" }, "minItems": 1 }

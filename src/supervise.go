@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -31,17 +30,19 @@ type Supervisor struct {
 const ringCap = 500
 
 type managedProc struct {
-	label string
-	cmd   *exec.Cmd
-	done  chan struct{} // closed when cmd.Wait() returns
+	label   string
+	cmd     *exec.Cmd
+	stop    func(force bool)
+	release func()
+	done    chan struct{} // closed after the process is reaped
 }
 
 func NewSupervisor(logger *CondLogger) *Supervisor {
 	return &Supervisor{logger: logger, subs: map[int]chan []string{}}
 }
 
-// Start spawns every node that declares `exec`, each in its own process group
-// (so the whole tree can be signalled at once). stdout/stderr are relayed to
+// Start spawns every node that declares `exec` and tracks its process tree.
+// stdout/stderr are relayed to
 // the router log prefixed with the node label; stdin is closed. A node that
 // exits is restarted up to its `retries` times (shutdown ends the loop).
 func (s *Supervisor) Start(cfg *Config) {
@@ -57,13 +58,25 @@ var retryDelay = 2 * time.Second
 func (s *Supervisor) run(t execTarget) {
 	prefix := "[" + t.label + "] "
 	for {
-		cmd, err := s.spawn(t, prefix)
-		if err == nil {
-			p := &managedProc{label: t.label, cmd: cmd, done: make(chan struct{})}
-			s.mu.Lock()
-			s.procs = append(s.procs, p)
+		s.mu.Lock()
+		if s.stopped {
 			s.mu.Unlock()
-			err = cmd.Wait()
+			return
+		}
+		output := &logWriter{logger: s.logger, prefix: prefix, sup: s}
+		p, err := startExec(t, output)
+		if err == nil {
+			p.label = t.label
+			p.done = make(chan struct{})
+			s.procs = append(s.procs, p)
+		}
+		s.mu.Unlock()
+		if err == nil {
+			s.logger.Printf("%sstarted pid=%d", prefix, p.cmd.Process.Pid)
+			err = p.cmd.Wait()
+			if p.release != nil {
+				p.release()
+			}
 			s.mu.Lock()
 			for i, q := range s.procs {
 				if q == p {
@@ -89,9 +102,6 @@ func (s *Supervisor) run(t execTarget) {
 		t.retries--
 		s.logger.Printf("%sexec died, restart in %s (%d retries left)", prefix, retryDelay, t.retries)
 		time.Sleep(retryDelay)
-		if s.isStopped() {
-			return
-		}
 	}
 }
 
@@ -113,25 +123,7 @@ func (s *Supervisor) pidFor(label string) int {
 	return 0
 }
 
-func (s *Supervisor) spawn(t execTarget, prefix string) (*exec.Cmd, error) {
-	var cmd *exec.Cmd
-	if t.shell {
-		cmd = exec.Command("sh", "-c", strings.Join(t.args, " "))
-	} else {
-		cmd = exec.Command(t.args[0], t.args[1:]...)
-	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Stdout = &logWriter{logger: s.logger, prefix: prefix, sup: s}
-	cmd.Stderr = &logWriter{logger: s.logger, prefix: prefix, sup: s}
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	s.logger.Printf("%sstarted pid=%d", prefix, cmd.Process.Pid)
-	return cmd, nil
-}
-
-// Stop terminates every managed process tree: SIGTERM to the group, then a
-// short grace, then SIGKILL to whatever is still alive.
+// Stop terminates every managed process tree and waits for it to be reaped.
 func (s *Supervisor) Stop() {
 	s.mu.Lock()
 	s.stopped = true
@@ -140,7 +132,7 @@ func (s *Supervisor) Stop() {
 	s.mu.Unlock()
 
 	for _, p := range procs {
-		killGroup(p.cmd, syscall.SIGTERM)
+		p.stop(false)
 	}
 	grace := time.NewTimer(5 * time.Second)
 	defer grace.Stop()
@@ -152,19 +144,11 @@ func (s *Supervisor) Stop() {
 				select {
 				case <-q.done:
 				default:
-					killGroup(q.cmd, syscall.SIGKILL)
+					q.stop(true)
 				}
 			}
 			return
 		}
-	}
-}
-
-func killGroup(cmd *exec.Cmd, sig syscall.Signal) {
-	if cmd.Process != nil {
-		// Negative pid = the whole process group (Setpgid at start).
-		// Best effort: the process may already be gone (ESRCH).
-		_ = syscall.Kill(-cmd.Process.Pid, sig)
 	}
 }
 

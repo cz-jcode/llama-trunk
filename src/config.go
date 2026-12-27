@@ -91,8 +91,8 @@ type UpstreamConfig struct {
 	// Exec is the executable (a binary or script) that runs this node. The
 	// router spawns it at start, relays its stdout/stderr to the log, and
 	// kills the whole process tree on shutdown. Optional: a node without Exec
-	// is a remote server reached by URL only. Given as a string it runs via
-	// `sh -c` (the shell parses arguments); as a list it is exec'd directly.
+	// is a remote server reached by URL only. A string runs via the platform
+	// shell; an argument list launches the executable directly.
 	Exec ExecSpec `yaml:"exec"`
 
 	// Retries is how often an `exec` process is restarted after it exits
@@ -113,9 +113,7 @@ type UpstreamConfig struct {
 	Insecure bool `yaml:"insecure"`
 }
 
-// ExecSpec is a node's executable, given either as a command string (run via
-// `sh -c`, so the shell parses arguments) or as an argv list (exec'd directly,
-// no shell). Shell records which form was used; Args holds the words.
+// ExecSpec holds a shell command string or an argument list for a direct launch.
 type ExecSpec struct {
 	Args  []string
 	Shell bool
