@@ -7,13 +7,30 @@
 [![Dependabot](https://img.shields.io/badge/dependabot-active-blue?logo=dependabot)](https://github.com/cz-jcode/llama-trunk/network/updates)
 [![Release](https://img.shields.io/github/v/release/cz-jcode/llama-trunk)](https://github.com/cz-jcode/llama-trunk/releases)
 
-llama-trunk is a single static-binary, OpenAI-compatible gateway written in
-Go. It unifies local and remote inference backends behind one endpoint,
-chains gateways across multiple machines, and supervises local backend
-processes without requiring Python or Docker. Each backend manages its own
-models and GPU memory. Use your API client or the optional browser chat UI.
+llama-trunk brings models from multiple machines together behind **one
+OpenAI-compatible endpoint and one model list**.
 
 ## Why llama-trunk?
+
+I built llama-trunk because I have several machines at home and wanted to
+use them together. I run different [OpenCode](https://opencode.ai/)
+configurations, each with its own mix of agents and models.
+
+I use [llama-switch](https://github.com/sukarn-m/llama-switch) to load
+and unload models on demand on each machine.
+With llama-trunk, all my agents share one endpoint. I can change which
+machine an agent uses by changing its model ID in OpenCode.
+
+I built llama-trunk to complement these tools, not to replace them.
+You can keep using [Open WebUI](https://github.com/open-webui/open-webui)
+as your chat client and connect [LiteLLM](https://github.com/BerriAI/litellm)
+or any other OpenAI-compatible backend alongside llama-switch.
+
+For my homelab, a single Go binary and a YAML file are enough for routing.
+The optional [built-in chat](#built-in-chat-ui-optional) runs without a
+separate service or server-side database. No Python or Docker required.
+
+## Features
 
 - **Single static binary:** one native executable for Linux, macOS, and
   Windows on amd64 and arm64, with no runtime dependencies.
@@ -64,6 +81,37 @@ home backend returns HTTP 400.
 `GET /v1/models` lists the IDs clients should use. The router fetches and
 caches catalogs concurrently and skips unreachable nodes. Catalog and
 topology discovery stop at a depth of six.
+
+## Real-world example: OpenCode agents in a homelab
+
+In this OpenCode session, the Architect is the primary agent. It delegates
+tasks to the Coder and Reviewer subagents (dotted arrows). All three send
+model requests through the same llama-trunk endpoint.
+
+```mermaid
+flowchart TD
+    accTitle: One OpenCode session across three backends
+    accDescr: OpenCode runs an architect and two subagents. The architect uses the default backend, the coder uses Mistral on the M5 Pro, and the reviewer uses Qwen4 on the RTX 3080.
+
+    opencode["OpenCode"] --> design(["Architect · Primary agent"])
+    design -.-> coding(["Coder · Subagent"])
+    design -.-> reviewing(["Reviewer · Subagent"])
+    design -->|"architect"| trunk["llama-trunk"]
+    coding -->|"m5pro/coder"| trunk
+    reviewing -->|"rtx3080/reviewer"| trunk
+    trunk --> home["default<br/>Codex adapter"]
+    trunk --> mac["M5 Pro<br/>llama-switch (Mistral)"]
+    trunk --> gpu["RTX 3080<br/>llama-switch (Qwen4)"]
+
+    classDef gateway stroke:#3b82f6,stroke-width:2px
+    class trunk gateway
+```
+
+The model names and aliases are illustrative. In this example, the
+OpenAI-compatible Codex adapter accepts `architect` unchanged. The two
+llama-switch instances receive `coder` and `reviewer` respectively and
+load the corresponding models on demand. You can also use llama-switch
+as the default backend.
 
 ## Quick start
 
