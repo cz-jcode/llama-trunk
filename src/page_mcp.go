@@ -97,16 +97,14 @@ func (ps *ProxyServer) pageMCPAccess(w http.ResponseWriter, r *http.Request) boo
 func pageMCPReadBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	controller := http.NewResponseController(w)
 	_ = controller.SetReadDeadline(time.Now().Add(5 * time.Second))
-	// The request body is owned by the net/http server, which closes r.Body
-	// when the handler returns; the MaxBytesReader wrapper is an io.Reader
-	// with no Close, so no execution path leaks a resource here.
-	//noinspection GoResourceLeak
 	limited := http.MaxBytesReader(w, r.Body, pageMCPBodyMax)
+	// The wrapper's Close delegates to the underlying request body, so this
+	// closes r.Body on every execution path.
+	defer func() { _ = limited.Close() }()
 	body, err := io.ReadAll(limited)
 	_ = controller.SetReadDeadline(time.Time{})
 	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			http.Error(w, "MCP request exceeds the size limit", http.StatusRequestEntityTooLarge)
 		} else {
 			http.Error(w, "Could not read MCP request", http.StatusBadRequest)
