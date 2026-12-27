@@ -4,8 +4,8 @@ Guidance for AI coding agents working in this repo.
 
 ## What this is
 
-`llama-trunk` is a **thin OpenAI-compatible router front**: one Go binary, no
-subpackages, single dependency (`go.yaml.in/yaml/v3`). It owns the public
+`llama-trunk` is a **thin OpenAI-compatible router front**: one Go binary with
+no subpackages. It owns the public
 surface (HTTPS, one client token, CORS, chat UI) and routes inference to a
 **local backend** (the model switch) and **chained upstreams**. It holds **no
 model lifecycle** — load/unload, VRAM, switching stay in the local backend.
@@ -19,6 +19,7 @@ backend.
 | `src/main.go` | CLI (`serve [config]`), config path resolution, graceful shutdown. |
 | `src/config.go` | `Config`/`ServerConfig`/`UIConfig`/`Topology`/`UpstreamConfig`, loading, `$TOPOLOGY` resolution, `$VAR` secret expansion, defaults, `Validate`. |
 | `src/proxy.go` | `ProxyServer` — routing (`/`, `/chat`, `/v1`, `/trunk/v1`), chat UI serving, catalog merge, inference proxy, trunk REST handlers. |
+| `src/page_mcp.go`, `src/page_reader.go`, `src/page_markdown.go` | Read-only MCP endpoint for public pages, outbound network checks, and HTML-to-Markdown extraction. |
 | `src/upstream.go` | `UpstreamManager` — node catalog fetch + cache, gateway/v1 auto-detect, TLS clients (insecure / `ca_file`), topology, request forwarding. |
 | `src/security.go` | CORS, single-token auth, CSRF origin check, forward-path allow-list, upstream request prep. |
 | `src/jsonscan.go` | `scanRequest` — fast one-pass model/stream extraction. |
@@ -32,8 +33,9 @@ backend.
 ## Conventions
 
 - **Single package in `src/`.** No subpackages; one file per concern.
-- **Go 1.26** (see `go.mod` for the patch version), stdlib + YAML v3 only.
-  No new dependencies without reason.
+- **Go 1.26** (see `go.mod` for the patch version). Use the standard library,
+  YAML v3 for configuration, and `golang.org/x/net/html` for parsing public web pages.
+  Add dependencies only when needed.
 - **All English**: code, comments, README, config, commit messages.
 - **No *model* lifecycle in the router.** Never add load/unload/VRAM logic
   here; the router forwards to the local backend, which owns model lifecycle.

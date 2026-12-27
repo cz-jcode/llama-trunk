@@ -203,6 +203,7 @@ Use `GET /trunk/v1/topology` to inspect the discovered tree and
 | `/health` | Liveness probe. No client token required. |
 | `/v1/*` | OpenAI-compatible API, including model listing, chat completions, embeddings, and multipart audio transcriptions. |
 | `/trunk/v1/*` | Read-only management API with `status`, `topology`, `loaded`, `health`, and optional `logs`. |
+| `/trunk/v1/mcp` | Authenticated MCP endpoint for reading public pages. |
 
 Token-protected endpoints accept `Authorization: Bearer …` or `X-Api-Key`.
 
@@ -213,6 +214,21 @@ OpenAI-style function calling can request lookups and use the results in its
 answer. The browser sends the requested queries directly to the enabled
 providers without the llama-trunk token. Search uses DuckDuckGo Instant Answers
 with a Wikipedia fallback. News uses GDELT and Hacker News.
+
+The server makes the page reader available by default when `server.api_key`
+is configured. **Read public web pages** is off in chat settings until you
+enable it. Turning off that checkbox cancels pending reads and hides the tool
+from new model requests. Set `server.page_reader: false` to disable the endpoint
+for all clients. Deployments without a client token leave it disabled.
+
+The embedded Streamable HTTP MCP endpoint is `POST /trunk/v1/mcp`. MCP
+clients authenticate with the router's bearer token. The `read_web_pages`
+tool reads up to four URLs concurrently and returns Markdown, source URLs,
+and links. Each batch has an eight-second deadline, with a 512 KiB input
+limit and an 8 KiB Markdown limit per page. The reader accepts public
+HTTP(S) URLs on default ports. It blocks private destinations on redirects
+and sends no browser cookies or router credentials to sites. Pages that
+require client-side JavaScript rendering need a separate browser tool.
 
 ### Attach files
 
