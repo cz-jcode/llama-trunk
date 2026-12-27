@@ -240,6 +240,10 @@
       body.sidebar-hidden aside { width:260px; }
       .messages { padding:1.25rem .75rem .75rem; }
     }
+    @media (max-width:480px) {
+      #transcribeFile:not([hidden]) { display:grid; width:2.4rem; padding:0; border-radius:50%; }
+      #transcribeFile span { display:none; }
+    }
   </style>
   <meta name="pdf-integrity" content="">
   <meta name="trunk-page-reader" content="off">
@@ -281,7 +285,7 @@
                   <button id="attach" class="composer-button" type="button" title="Attach files (Alt+A)" aria-keyshortcuts="Alt+A"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Attach files</button>
                   <span id="transcriptionControls" hidden>
                     <input id="audioFile" type="file" accept="audio/*,.webm,.mp4" hidden>
-                    <button id="transcribeFile" class="composer-button" type="button" title="Upload an audio file to transcribe (Alt+U)" aria-keyshortcuts="Alt+U"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></svg>Upload audio</button>
+                    <button id="transcribeFile" class="composer-button" type="button" title="Upload an audio file to transcribe (Alt+U)" aria-label="Upload audio" aria-keyshortcuts="Alt+U"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zm0 0v5h5M8.5 14h1.75l1.5-2.5 1.5 5 1.25-2.5h1"/></svg><span>Upload audio</span></button>
                     <button id="recordAudio" class="composer-button" type="button" title="Dictate into the message (Alt+M)" aria-label="Dictate into the message" aria-keyshortcuts="Alt+M" aria-pressed="false" hidden>
                       <svg class="record-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg>
                       <svg class="record-stop-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
