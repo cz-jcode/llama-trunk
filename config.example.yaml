@@ -31,6 +31,7 @@ server:
   host: 0.0.0.0
   port: 18080
   api_key: $LLAMA_TRUNK_TOKEN        # the single client token
+  # page_reader: false              # disable the page reader (enabled with a client token)
   tls_cert: .tls/cert.pem            # optional; cert+key together
   tls_key: .tls/key.pem
   cors_allow_origins:

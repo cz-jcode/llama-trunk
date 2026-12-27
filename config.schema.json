@@ -17,6 +17,7 @@
         "host": { "type": "string", "description": "Bind address. Default 0.0.0.0." },
         "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
         "api_key": { "type": "string", "description": "Single client token; empty disables auth." },
+        "page_reader": { "type": "boolean", "description": "Enable the read-only public page MCP tool. Defaults to enabled when server.api_key is set." },
         "tls_cert": { "type": "string" },
         "tls_key": { "type": "string" },
         "cors_allow_origins": {

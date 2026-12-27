@@ -43,6 +43,7 @@ type ProxyServer struct {
 	chatScriptHash      string
 	chatAssets          map[string]chatAsset
 	chatAssetScriptHash string
+	pageReader          *pageReader
 	version             string
 }
 
@@ -53,6 +54,9 @@ func NewProxyServer(cfg *Config, logger *CondLogger, version string) *ProxyServe
 		ups:     NewUpstreamManager(cfg),
 		version: version,
 		client:  &http.Client{Timeout: 0, Transport: backendTransport()},
+	}
+	if cfg.Server.pageReaderEnabled() {
+		ps.pageReader = newPageReader()
 	}
 	ps.srv = &http.Server{
 		Handler:           http.HandlerFunc(ps.handle),
@@ -138,6 +142,10 @@ func (ps *ProxyServer) loadChatHTML(path string) error {
 	if model := strings.TrimSpace(ps.cfg.UI.TranscriptionModel); model != "" {
 		page = bytes.Replace(page, []byte(`<body data-transcription-model="">`),
 			[]byte(`<body data-transcription-model="`+html.EscapeString(model)+`">`), 1)
+	}
+	if ps.pageReader != nil {
+		page = bytes.Replace(page, []byte(`<meta name="trunk-page-reader" content="off">`),
+			[]byte(`<meta name="trunk-page-reader" content="on">`), 1)
 	}
 	ps.chatHTML = page
 	ps.chatScriptHash = base64.StdEncoding.EncodeToString(hash[:])
@@ -245,6 +253,10 @@ func (ps *ProxyServer) handle(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
+	}
+	if r.URL.Path == "/trunk/v1/mcp" {
+		ps.handlePageMCP(w, r)
+		return
 	}
 	// Security middleware: CORS preflight, single token, CSRF origin.
 	if ps.applyCORS(w, r) {

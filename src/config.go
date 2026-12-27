@@ -58,6 +58,8 @@ type ServerConfig struct {
 	// and the UI. Clients send it as "Authorization: Bearer <key>" or
 	// "X-Api-Key: <key>". Empty means no authentication.
 	APIKey string `yaml:"api_key"`
+	// PageReader exposes the read-only MCP tool. Unset means enabled with a token.
+	PageReader *bool `yaml:"page_reader"`
 
 	CORSAllowOrigins     []string `yaml:"cors_allow_origins"`
 	CORSAllowCredentials bool     `yaml:"cors_allow_credentials"`
@@ -75,6 +77,10 @@ type UIConfig struct {
 	Assets  string `yaml:"assets"`
 	// TranscriptionModel enables audio transcription controls for this model ID.
 	TranscriptionModel string `yaml:"transcription_model"`
+}
+
+func (s ServerConfig) pageReaderEnabled() bool {
+	return strings.TrimSpace(s.APIKey) != "" && (s.PageReader == nil || *s.PageReader)
 }
 
 func (u UIConfig) enabled() bool {
@@ -224,6 +230,9 @@ func expandSecret(v string) string {
 // Validate checks the config for logical errors and returns the first
 // issue found.
 func (c *Config) Validate() error {
+	if c.Server.PageReader != nil && *c.Server.PageReader && strings.TrimSpace(c.Server.APIKey) == "" {
+		return fmt.Errorf("server.page_reader requires server.api_key")
+	}
 	if (c.Server.TLSCert == "") != (c.Server.TLSKey == "") {
 		return fmt.Errorf("server.tls_cert and server.tls_key must be set together")
 	}
