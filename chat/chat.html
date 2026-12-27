@@ -76,6 +76,7 @@
     .retry-btn { align-self:flex-start; margin-top:.2rem; padding:.25rem .6rem; border:1px solid var(--border); border-radius:8px; color:var(--muted); font-size:.78rem; }
     .retry-btn:hover { background:var(--soft); }
     .thinking { margin:.3rem 0; border:1px solid var(--border-soft); border-radius:10px; background:var(--sidebar); width:fit-content; max-width:min(560px,92%); }
+    .tool-note { margin:.35rem 0; border:1px solid var(--border-soft); border-radius:8px; background:var(--sidebar); color:var(--muted); font-size:.85em; padding:.25rem .55rem; width:fit-content; max-width:min(560px,100%); overflow-wrap:anywhere; }
     .thinking summary { cursor:pointer; padding:.35rem .7rem; color:var(--muted); font-size:.8rem; }
     .thinking pre { margin:0; padding:.5rem .75rem; max-width:100%; max-height:14rem; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--muted); font-size:.82rem; border-top:1px solid var(--border-soft); }
     .message-stats { color:var(--muted); font-size:.72rem; margin-top:.15rem; }
@@ -84,6 +85,9 @@
     .markdown p { margin:.35rem 0; }
     .markdown h1,.markdown h2,.markdown h3,.markdown h4,.markdown h5,.markdown h6 { margin:.8rem 0 .35rem; line-height:1.3; }
     .markdown ul,.markdown ol { margin:.35rem 0; padding-left:1.25rem; }
+    .markdown table { display:block; overflow-x:auto; border-collapse:collapse; margin:.5rem 0; font-size:.92em; }
+    .markdown th,.markdown td { border:1px solid var(--border); padding:.28rem .55rem; text-align:left; vertical-align:top; }
+    .markdown th { background:var(--sidebar); }
     .markdown a { color:var(--accent); text-decoration:none; }
     .markdown a:hover { text-decoration:underline; }
     .markdown pre { position:relative; margin:.65rem 0; padding:.85rem .9rem; overflow:auto; background:var(--code-bg); color:var(--code-text); border-radius:10px; }
@@ -372,6 +376,7 @@
     <label class="remember"><input id="webPages" type="checkbox" aria-describedby="webPagesHint" disabled> <span>Read public web pages</span></label>
     <div id="webPagesHint" class="hint" hidden></div>
     <div class="hint">A model with tool calling can send search queries to the enabled providers from your browser.</div>
+    <label class="remember"><input id="stallGuard" type="checkbox"> <span>Stall guard — offer a nudge after 60 s without output</span></label>
     <div class="row" style="margin-top:1rem">
       <button id="exportChat" class="grow">Export chat</button>
       <button id="clearChats" class="grow">Delete all chats</button>
@@ -436,6 +441,7 @@
     const STATS_LIMIT = 300;
     const WEB_TOOL_ROUNDS = 3;
     const WEB_TOOL_CALLS_PER_ROUND = 8;
+    const STALL_MS = 60000;
     const WEB_QUERY_LIMIT = 240;
     const PAGE_MCP_VERSION = "2026-07-28";
     const pageReads = new Set();
@@ -807,6 +813,7 @@
         temperature: $("temperature").value, thinking: $("thinkingSetting").value,
         thinkingByModel,
         web: { search: $("webSearch").checked, news: $("webNews").checked, wiki: $("webWiki").checked, pages: $("webPages").checked },
+        stallGuard: $("stallGuard").checked,
       }));
     }
     function loadSettings() {
@@ -818,6 +825,7 @@
         thinkingByModel = settings.thinkingByModel && typeof settings.thinkingByModel === "object" ? settings.thinkingByModel : {};
         if (settings.web) { $("webSearch").checked = Boolean(settings.web.search); $("webNews").checked = Boolean(settings.web.news); $("webWiki").checked = Boolean(settings.web.wiki); }
         $("webPages").checked = Boolean(settings.web?.pages);
+        $("stallGuard").checked = Boolean(settings.stallGuard);
         if (settings.thinking) { $("thinkingSetting").value = settings.thinking; $("thinking").value = settings.thinking; }
         if (settings.model) $("model").dataset.preferred = settings.model;
       } catch {}
@@ -1263,7 +1271,7 @@
       }
     }
     function appendInline(parent, text) {
-      const pattern = new RegExp("(`[^`]+`|\\*\\*[^*]+\\*\\*|\\*[^*]+\\*|\\[[^\\]]+\\]\\((https?:\\/\\/[^)\\s]+)\\))", "g");
+      const pattern = new RegExp("(`[^`]+`|\\*\\*[^*]+\\*\\*|\\*[^*]+\\*|\\[[^\\]]+\\]\\((?:https?|ftp):\\/\\/[^)\\s]+\\)|(?:https?|ftp):\\/\\/[^\\s<>]+)", "g");
       let last = 0;
       for (const match of text.matchAll(pattern)) {
         if (match.index > last) parent.append(document.createTextNode(text.slice(last, match.index)));
@@ -1271,9 +1279,20 @@
         if (value.startsWith("`")) parent.append(Object.assign(document.createElement("code"), { textContent: value.slice(1, -1) }));
         else if (value.startsWith("**")) parent.append(Object.assign(document.createElement("strong"), { textContent: value.slice(2, -2) }));
         else if (value.startsWith("*")) parent.append(Object.assign(document.createElement("em"), { textContent: value.slice(1, -1) }));
+        else if (/^(?:https?|ftp):\/\//.test(value)) {
+          let url = value.replace(/[.,;:!?'"]+$/, "");
+          const excess = (url.match(/\)/g) || []).length - (url.match(/\(/g) || []).length;
+          if (excess > 0) url = url.slice(0, -excess);
+          url = url.replace(/[.,;:!?'"]+$/, "");
+          const link = document.createElement("a");
+          link.href = url;
+          link.textContent = url;
+          link.target = "_blank"; link.rel = "noopener noreferrer";
+          parent.append(link);
+        }
         else {
           const link = document.createElement("a");
-          link.href = value.match(/\((https?:\/\/[^)\s]+)\)/)[1];
+          link.href = value.match(/\(((?:https?|ftp):\/\/[^)\s]+)\)/)[1];
           link.textContent = value.match(/^\[([^\]]+)\]/)[1];
           link.target = "_blank"; link.rel = "noopener noreferrer";
           parent.append(link);
@@ -1282,7 +1301,23 @@
       }
       if (last < text.length) parent.append(document.createTextNode(text.slice(last)));
     }
+    function toolCallNote(text) {
+      const name = text.match(/<function=([^>\s]+)/)?.[1] || "tool";
+      const params = [...text.matchAll(/<parameter=([\w-]+)>([\s\S]*?)<\/parameter>/g)]
+        .map(([, key, value]) => key + " " + (value.length > 48 ? value.slice(0, 45) + "…" : value));
+      const note = document.createElement("div");
+      note.className = "tool-note";
+      note.textContent = "⚙ " + name + (params.length ? " · " + params.join(" · ") : "");
+      return note;
+    }
     function appendMarkdown(parent, text) {
+      for (const part of String(text ?? "").split(/(<tool_call>[\s\S]*?(?:<\/tool_call>|$))/)) {
+        if (!part) continue;
+        if (/^<tool_call>/.test(part)) parent.append(toolCallNote(part));
+        else appendMarkdownLines(parent, part);
+      }
+    }
+    function appendMarkdownLines(parent, text) {
       const lines = String(text ?? "").split(/\r?\n/);
       let index = 0;
       while (index < lines.length) {
@@ -1308,6 +1343,34 @@
           continue;
         }
         const heading = line.match(/^(#{1,6})\s+(.*)$/);
+        const separator = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[index + 1] || "") && (lines[index + 1] || "").includes("-") && line.includes("|");
+        if (separator) {
+          const splitRow = (row) => row.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, "|"));
+          const table = document.createElement("table");
+          const headRow = document.createElement("tr");
+          for (const cell of splitRow(line)) {
+            const th = document.createElement("th");
+            appendInline(th, cell);
+            headRow.append(th);
+          }
+          const thead = document.createElement("thead");
+          thead.append(headRow);
+          const tbody = document.createElement("tbody");
+          table.append(thead, tbody);
+          index += 2;
+          while (index < lines.length && lines[index].includes("|") && lines[index].trim()) {
+            const row = document.createElement("tr");
+            for (const cell of splitRow(lines[index])) {
+              const td = document.createElement("td");
+              appendInline(td, cell);
+              row.append(td);
+            }
+            tbody.append(row);
+            index += 1;
+          }
+          parent.append(table);
+          continue;
+        }
         if (heading) {
           const element = document.createElement("h" + heading[1].length);
           appendInline(element, heading[2]);
@@ -1542,6 +1605,12 @@
       const bubble = document.createElement("div");
       bubble.className = "bubble";
       renderMessageAttachments(bubble, message.attachments);
+      for (const run of message.toolRuns || []) {
+        const note = document.createElement("div");
+        note.className = "tool-note";
+        note.textContent = (run.done ? "✓ " : "⏳ ") + run.names;
+        bubble.append(note);
+      }
       if (message.reasoning) {
         const details = document.createElement("details");
         details.className = "thinking";
@@ -1650,6 +1719,7 @@
         stream.node = node;
         stream.markdown = node.querySelector(".markdown");
         stream.thinkingPre = node.querySelector(".thinking pre");
+        if (stream.stallNote && !stream.stallNote.isConnected) node.querySelector(".bubble").append(stream.stallNote);
       }
       chatScrollBottom();
       renderChats();
@@ -2057,7 +2127,35 @@
           let usage = null;
           let roundContent = "";
           const calls = new Map();
-          for await (const event of chatEvents(response, capture)) {
+          const iterator = chatEvents(response, capture)[Symbol.asyncIterator]();
+          let pending = null, stallId = 0, stallNotified = false;
+          for (;;) {
+            pending ??= iterator.next();
+            let result;
+            if ($("stallGuard").checked && !stallNotified) {
+              result = await Promise.race([pending, new Promise((resolve) => { stallId = setTimeout(() => resolve({ stalled: true }), STALL_MS); })]);
+            } else result = await pending;
+            clearTimeout(stallId);
+            if (result.stalled) {
+              stallNotified = true;
+              if (currentId === stream.chatId && !stream.stallNote?.isConnected) {
+                const note = document.createElement("div");
+                note.className = "tool-note";
+                const label = document.createElement("span");
+                label.textContent = "No output for " + STALL_MS / 1000 + " s — the model may be stuck.";
+                const nudge = document.createElement("button");
+                nudge.type = "button"; nudge.className = "retry-btn"; nudge.textContent = "Nudge";
+                nudge.onclick = () => { stream.nudged = true; stream.controller.abort(); };
+                note.append(label, nudge);
+                stream.node.querySelector(".bubble").append(note);
+                stream.stallNote = note;
+              }
+              continue;
+            }
+            pending = null;
+            if (result.done) break;
+            const event = result.value;
+            stream.stallNote?.remove(); stream.stallNote = null;
             if (event.error) throw modelRequestError(0, event.error, sendsOriginalFile);
             const progress = event.comment?.match(/processed=(\d+)\s+total=(\d+)/);
             if (progress && !stream.live.firstTokAt) {
@@ -2112,10 +2210,19 @@
               throw new Error("The model returned an invalid tool call");
             }
             if (currentId === stream.chatId) status(t("webTool", { name: toolCalls.map((call) => call.function.name).join(", ") }));
+            const note = document.createElement("div");
+            note.className = "tool-note";
+            const names = toolCalls.map((call) => call.function.name).join(", ");
+            note.textContent = "⏳ " + names + " …";
+            assistantNode.querySelector(".bubble").append(note);
+            const runs = assistant.toolRuns || (assistant.toolRuns = []);
+            runs.push({ names, done: false });
             const results = await Promise.all(toolCalls.map(async (call) => ({
               role: "tool", tool_call_id: call.id,
               content: await execWebTool(call, allowedTools, stream.controller.signal),
             })));
+            runs.at(-1).done = true;
+            note.textContent = "✓ " + names;
             messages.push({ role: "assistant", content: roundContent || null, tool_calls: toolCalls }, ...results);
             if (round + 1 >= WEB_TOOL_ROUNDS) delete body.tools;
             continue;
@@ -2131,7 +2238,8 @@
           break;
         }
       } catch (error) {
-        if (firstRound && !assistant.content && sentMessage && draft.length && currentId === chat.id &&
+        if (stream.nudged) { void send(null, assistant); }
+        else if (firstRound && !assistant.content && sentMessage && draft.length && currentId === chat.id &&
             !attachmentDrafts.has(chat.id) && !$("input").value &&
             chat.messages.at(-2) === sentMessage && chat.messages.at(-1) === assistant) {
           chat.messages.splice(-2);
@@ -2145,6 +2253,7 @@
         } else if (error.name === "AbortError") { if (!assistant.content) assistant.content = t("stopped"); }
         else { assistant.content = t("errorMessage", { msg: error.message }); assistant.error = true; status(error.message); }
       } finally {
+        stream.stallNote?.remove();
         trace.finished = true;
         refreshExchange(trace);
         const pos = activeStreams.indexOf(stream); if (pos !== -1) activeStreams.splice(pos, 1);
@@ -2477,6 +2586,7 @@
     $("webNews").onchange = saveSettings;
     $("webWiki").onchange = saveSettings;
     $("webPages").onchange = () => { updatePageReaderSetting(); saveSettings(); };
+    $("stallGuard").onchange = saveSettings;
     $("exportChat").onclick = exportChat;
     $("statsToggle").onclick = () => {
       document.body.classList.toggle("no-charts");
