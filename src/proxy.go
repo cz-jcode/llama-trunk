@@ -179,6 +179,9 @@ func (ps *ProxyServer) loadChatAssets(dir string) error {
 		case ".md", ".txt":
 			contentType = "text/plain; charset=utf-8"
 		}
+		if entry.Name() == "LICENSE" || entry.Name() == "NOTICE" {
+			contentType = "text/plain; charset=utf-8"
+		}
 		assets["/chat/vendor/"+filepath.ToSlash(rel)] = chatAsset{contentType: contentType, data: data}
 		if rel == "pdf.min.mjs" {
 			hash := sha256.Sum256(data)
@@ -192,6 +195,8 @@ func (ps *ProxyServer) loadChatAssets(dir string) error {
 	if ps.chatAssetScriptHash == "" {
 		return errors.New("chat assets are missing vendor/pdf.min.mjs")
 	}
+	ps.chatHTML = bytes.Replace(ps.chatHTML, []byte(`<meta name="pdf-integrity" content="">`),
+		[]byte(`<meta name="pdf-integrity" content="sha256-`+ps.chatAssetScriptHash+`">`), 1)
 	ps.chatAssets = assets
 	return nil
 }
@@ -233,7 +238,7 @@ func (ps *ProxyServer) handle(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Referrer-Policy", "no-referrer")
-			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src "+ps.chatScriptSrc()+"; style-src 'unsafe-inline'; connect-src 'self' https://api.duckduckgo.com https://api.gdeltproject.org https://hn.algolia.com https://*.wikipedia.org; img-src data: blob:; worker-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src "+ps.chatScriptSrc()+"; style-src 'unsafe-inline'; connect-src 'self' https://api.duckduckgo.com https://api.gdeltproject.org https://hn.algolia.com https://en.wikipedia.org; img-src data: blob:; worker-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
 			w.Header().Set("Content-Length", strconv.Itoa(len(ps.chatHTML)))
 			if r.Method == http.MethodGet {
 				_, _ = w.Write(ps.chatHTML)

@@ -28,7 +28,7 @@
     body.sidebar-hidden .sidebar-header { flex-direction:column; align-items:center; gap:.35rem; }
     body.sidebar-hidden #collapseSidebar { order:-1; }
     body.sidebar-hidden .sidebar-header strong, body.sidebar-hidden .chat-list,
-    body.sidebar-hidden #newChatWide2 span, body.sidebar-hidden #clearChats,
+    body.sidebar-hidden #newChatWide2 span,
     body.sidebar-hidden .settings-btn span { display:none; }
     .settings-btn { display:flex; align-items:center; gap:.45rem; justify-content:flex-start; }
     body.sidebar-hidden .sidebar-new { justify-content:center; padding:.45rem; }
@@ -55,7 +55,7 @@
     .stream-dot { width:.5rem; height:.5rem; border-radius:999px; background:var(--warn); margin:0 .35rem; flex-shrink:0; animation:streamPulse 1.2s infinite; }
     @keyframes streamPulse { 50% { opacity:.3; } }
     .sidebar-footer { padding-top:.5rem; margin-top:auto; }
-    #clearChats { width:100%; color:var(--muted); }
+    #clearChats { color:var(--danger); border-color:currentColor; }
     main { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; background:var(--bg); grid-column:2; }
     .topbar { display:flex; align-items:center; gap:.35rem; padding:.5rem .75rem; border-bottom:1px solid var(--border-soft); background:var(--bg); }
     .status { color:var(--muted); font-size:.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -99,7 +99,17 @@
     .composer-inner { width:min(1080px,100%); margin:0 auto; }
     .attachments { display:flex; flex-wrap:wrap; gap:.35rem; padding-bottom:.5rem; }
     .attachments:empty { display:none; }
-    .attachment-chip { display:flex; align-items:center; gap:.35rem; padding:.3rem .6rem; background:var(--surface); border:1px solid var(--border); border-radius:999px; font-size:.8rem; }
+    .attachment-chip { display:flex; align-items:flex-start; gap:.5rem; max-width:100%; padding:.35rem .6rem; background:var(--surface); border:1px solid var(--border); border-radius:10px; font-size:.8rem; }
+    .attachment-chip[data-state="error"] { border-color:var(--danger); }
+    .attachment-info { min-width:0; overflow-wrap:anywhere; }
+    .attachment-status { display:block; color:var(--muted); }
+    .attachment-chip[data-state="error"] .attachment-status { color:var(--danger); }
+    .attachment-options { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem .6rem; margin:.3rem 0; }
+    .attachment-options label { display:flex; align-items:center; gap:.35rem; }
+    .attachment-options input { width:5.5rem; }
+    .attachment-options input,.attachment-options select { padding:.15rem .3rem; }
+    .attachment-info .pdf-attachment { margin:0; border:0; }
+    .attachment-info .pdf-attachment summary { padding:0; color:var(--text); cursor:pointer; }
     .attachment-chip button { padding:0 .25rem; border:none; color:var(--muted); }
     .composer { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.35rem; align-items:end; background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:.45rem; box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.06); }
     .composer:focus-within { border-color:#d4d4d8; }
@@ -108,7 +118,7 @@
     .composer-tools, .composer-actions, #transcriptionControls:not([hidden]) { display:flex; align-items:center; gap:.2rem; }
     .composer-button:not([hidden]) { display:grid; place-items:center; width:2.4rem; height:2.4rem; padding:0; border-radius:50%; color:#52525b; }
     .composer-button svg { display:block; }
-    #transcribeFile:not([hidden]) { display:flex; align-items:center; gap:.35rem; width:auto; padding:0 .55rem; border-radius:999px; font-size:.8rem; white-space:nowrap; }
+    #attach, #transcribeFile:not([hidden]) { display:flex; align-items:center; gap:.35rem; width:auto; padding:0 .55rem; border-radius:999px; font-size:.8rem; white-space:nowrap; }
     #send { background:var(--text); color:var(--bg); border-color:var(--text); }
     #send:hover { background:#333; border-color:#333; }
     #stop { color:var(--text); border-color:var(--border); }
@@ -179,8 +189,19 @@
     .topo-empty.topo-down { color:var(--danger); }
     .legend { display:inline-flex; align-items:center; gap:.3rem; }
     .legend i { width:.7rem; height:.7rem; border-radius:3px; display:inline-block; }
-    .settings-panel { position:fixed; top:0; right:0; bottom:0; width:min(380px,100%); background:var(--surface); border-left:1px solid var(--border); box-shadow:-12px 0 32px rgba(0,0,0,.08); padding:1.25rem; overflow:auto; z-index:10; transform:translateX(105%); transition:transform .18s ease; }
-    .settings-panel.open { transform:none; }
+    .settings-panel { width:min(440px,calc(100% - 2rem)); max-height:calc(100dvh - 2rem); margin:auto; padding:1.25rem; overflow:auto; overscroll-behavior:contain; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:16px; box-shadow:0 12px 48px rgba(0,0,0,.2); }
+    .settings-panel::backdrop { background:rgba(0,0,0,.52); }
+    .exchange-panel { width:min(940px,calc(100% - 2rem)); }
+    .exchange-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+    .exchange-bodies { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:.8rem; margin:.65rem 0; }
+    .exchange-body { min-width:0; }
+    .exchange-body pre { width:100%; min-height:12rem; height:min(45vh,24rem); padding:.55rem .65rem; margin:.2rem 0 .45rem; overflow:auto; background:var(--soft); border:1px solid var(--border); border-radius:8px; font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; white-space:pre; }
+    .exchange-key { color:var(--accent); font-weight:600; }
+    .exchange-string { color:var(--ok); }
+    .exchange-value { color:var(--warn); }
+    .exchange-button { padding:.1rem .25rem; margin-left:.35rem; vertical-align:middle; }
+    .exchange-button[data-copy-state="done"] { color:var(--ok); }
+    .exchange-button[data-copy-state="error"] { color:var(--danger); }
     .settings-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; }
     .settings-header strong { font-size:1rem; }
     label { display:block; color:var(--muted); font-size:.8rem; margin:.85rem 0 .3rem; }
@@ -214,6 +235,7 @@
       .messages { padding:1.25rem .75rem .75rem; }
     }
   </style>
+  <meta name="pdf-integrity" content="">
 </head>
 <body data-transcription-model="">
   <div class="app">
@@ -228,8 +250,7 @@
       <button id="newChatWide2" class="sidebar-new" title="New chat"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2.5l2 2L6 12 3 12.5 3.5 9.5z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><path d="M8.5 14h5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span>New chat</span></button>
       <div id="chatList" class="chat-list"></div>
       <div class="sidebar-footer">
-        <button id="clearChats" class="grow">Delete all</button>
-        <button id="settingsButton" class="icon-button settings-btn" title="Settings"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.6" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M8 1.6v2.2M8 12.2v2.2M1.6 8h2.2M12.2 8h2.2M3.6 3.6l1.6 1.6M10.8 10.8l1.6 1.6M12.4 3.6l-1.6 1.6M5.2 10.8l-1.6 1.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>Settings</span></button>
+        <button id="settingsButton" class="icon-button settings-btn" title="Settings" aria-haspopup="dialog" aria-controls="settingsPanel"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.6" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M8 1.6v2.2M8 12.2v2.2M1.6 8h2.2M12.2 8h2.2M3.6 3.6l1.6 1.6M10.8 10.8l1.6 1.6M12.4 3.6l-1.6 1.6M5.2 10.8l-1.6 1.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>Settings</span></button>
       </div>
     </aside>
     <main>
@@ -242,12 +263,12 @@
           <div class="chat-scroll"><div id="messages" class="messages"></div></div>
           <div class="composer-wrap">
             <div class="composer-inner">
-              <div id="attachments" class="attachments"></div>
+              <div id="attachments" class="attachments" aria-live="polite"></div>
               <form id="composer" class="composer">
-                <input id="fileInput" type="file" accept="image/*,application/pdf" multiple hidden>
+                <input id="fileInput" type="file" multiple hidden>
                 <textarea id="input" aria-label="Message" placeholder="Write a message… You can paste an image from the clipboard."></textarea>
                 <div class="composer-tools">
-                  <button id="attach" class="composer-button" type="button" title="Attach an image or PDF (Alt+A)" aria-label="Attach an image or PDF" aria-keyshortcuts="Alt+A"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+                  <button id="attach" class="composer-button" type="button" title="Attach files (Alt+A)" aria-keyshortcuts="Alt+A"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Attach files</button>
                   <span id="transcriptionControls" hidden>
                     <input id="audioFile" type="file" accept="audio/*,.webm,.mp4" hidden>
                     <button id="transcribeFile" class="composer-button" type="button" title="Upload an audio file to transcribe (Alt+U)" aria-keyshortcuts="Alt+U"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></svg>Upload audio</button>
@@ -287,12 +308,13 @@
                   <option value="medium">medium</option>
                   <option value="high">high</option>
                 </select>
+                <button id="conversationSource" class="icon-button" type="button" title="View or copy conversation" aria-label="View or copy conversation" aria-haspopup="dialog"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5h10v9H7l-4 3v-12ZM5.5 5.5h5m-5 3h5"/></svg></button>
                 <button id="statsToggle" class="icon-button" title="Charts"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 14V9.5M6.5 14V4.5M10.5 14V7.5M14 14V2.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
-                <button id="logsToggle" class="icon-button" title="Model logs"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M4.5 6.5 7 8.5 4.5 10.5M8.5 10.5h3" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <button id="logsToggle" class="icon-button" title="Model logs" aria-label="Model logs"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="1.5" width="10" height="13" rx="1.5"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3.5"/></svg></button>
                 <button id="topoToggle" class="icon-button" title="Topology"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="4" r="2" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="12" cy="4" r="2" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="12" r="2" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M5.6 5.5 6.9 10.1M10.4 5.5 9.1 10.1M6 4h4" stroke="currentColor" stroke-width="1.3" fill="none"/></svg></button>
               </div>
               <div id="topoPanel" class="topo-panel"></div>
-              <div class="hint">Enter sends, Shift+Enter a new line. PDFs are read in the browser; scans without text are not supported.</div>
+              <div class="hint">Enter sends, Shift+Enter adds a line. Choose how to send each attachment before sending.</div>
             </div>
           </div>
         </div>
@@ -318,8 +340,8 @@
       </div>
     </main>
   </div>
-  <div id="settingsPanel" class="settings-panel">
-    <div class="settings-header"><strong>Settings</strong><button id="closeSettings" class="icon-button" title="Close (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg></button></div>
+  <dialog id="settingsPanel" class="settings-panel" aria-labelledby="settingsTitle">
+    <div class="settings-header"><strong id="settingsTitle">Settings</strong><button type="button" id="closeSettings" class="icon-button" title="Close (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg></button></div>
     <label for="apiKey">API key</label>
     <input id="apiKey" type="password" autocomplete="off" placeholder="Enter the router API key">
     <label class="remember"><input id="rememberKey" type="checkbox"> <span>Remember key in this browser</span></label>
@@ -342,23 +364,77 @@
       <option value="high">high</option>
     </select>
     <div class="hint">The level is remembered per model; Auto sends nothing.</div>
-    <label>Web (public APIs, no accounts)</label>
-    <label class="remember"><input id="webSearch" type="checkbox"> <span>search (DuckDuckGo)</span></label>
+    <label>Web tools</label>
+    <label class="remember"><input id="webSearch" type="checkbox"> <span>search (DuckDuckGo and Wikipedia)</span></label>
     <label class="remember"><input id="webNews" type="checkbox"> <span>news (GDELT + Hacker News)</span></label>
     <label class="remember"><input id="webWiki" type="checkbox"> <span>encyclopaedia (Wikipedia)</span></label>
-    <div class="hint">The model can request a lookup; the browser runs it against the public APIs directly — no sign-in, no borrowed credits. Needs tool calling in the model template.</div>
-    <div class="row" style="margin-top:1rem"><button id="exportChat" class="grow">Export chat</button></div>
-  </div>
+    <div class="hint">A model with tool calling can send search queries to the enabled providers from your browser.</div>
+    <div class="row" style="margin-top:1rem">
+      <button id="exportChat" class="grow">Export chat</button>
+      <button id="clearChats" class="grow">Delete all chats</button>
+    </div>
+  </dialog>
+  <dialog id="exchangePanel" class="settings-panel exchange-panel" aria-labelledby="exchangeTitle">
+    <div class="settings-header">
+      <strong id="exchangeTitle">Request and response</strong>
+      <button id="closeExchange" class="icon-button" type="button" aria-label="Close request and response">×</button>
+    </div>
+    <div class="exchange-toolbar">
+      <label id="exchangeRoundLabel" for="exchangeRound">Request</label>
+      <select id="exchangeRound"></select>
+      <label for="exchangeFormat">View</label>
+      <select id="exchangeFormat"><option value="json">JSON</option><option value="yaml">YAML</option><option value="raw">Raw</option></select>
+      <span id="exchangeStatus" class="hint" role="status"></span>
+    </div>
+    <div class="exchange-bodies">
+      <div class="exchange-body">
+        <span id="exchangeRequestLabel">Sent body</span>
+        <pre id="exchangeRequest" tabindex="0" aria-labelledby="exchangeRequestLabel"></pre>
+        <button id="copyExchangeRequest" type="button">Copy sent body</button>
+      </div>
+      <div class="exchange-body">
+        <span id="exchangeResponseLabel">Received body</span>
+        <pre id="exchangeResponse" tabindex="0" aria-labelledby="exchangeResponseLabel"></pre>
+        <button id="copyExchangeResponse" type="button">Copy received body</button>
+      </div>
+    </div>
+    <div class="exchange-toolbar">
+      <button id="copyExchangeBoth" type="button">Copy both</button>
+      <span id="exchangePreviewNote" class="hint" hidden>Preview shortened. Copy includes the full bodies in the selected format.</span>
+    </div>
+  </dialog>
+  <dialog id="conversationPanel" class="settings-panel exchange-panel" aria-labelledby="conversationTitle">
+    <div class="settings-header">
+      <strong id="conversationTitle">Conversation</strong>
+      <button id="closeConversation" class="icon-button" type="button" aria-label="Close conversation">×</button>
+    </div>
+    <div class="exchange-toolbar">
+      <label for="conversationFormat">Format</label>
+      <select id="conversationFormat"><option value="text">Text</option><option value="json">JSON</option><option value="yaml">YAML</option></select>
+    </div>
+    <div class="exchange-body">
+      <pre id="conversationBody" tabindex="0" aria-label="Conversation content"></pre>
+    </div>
+    <div class="exchange-toolbar">
+      <button id="copyConversation" type="button">Copy conversation</button>
+      <span id="conversationPreviewNote" class="hint" hidden>Preview shortened. Copy includes the full conversation.</span>
+    </div>
+  </dialog>
   <script>
     const $ = (id) => document.getElementById(id);
-    const IMAGE_LIMIT = 1536 * 1024;
-    const PDF_LIMIT = 10 * 1024 * 1024;
+    const IMAGE_SEND_LIMIT = 1536 * 1024;
+    const FILE_LIMIT = 10 * 1024 * 1024;
+    const PDF_IMAGE_PAGES = 4;
     const CHAT_DB_KEY = "local-model-gateway-chat-db-v1";
     const SETTINGS_KEY = "local-model-gateway-chat-settings";
     const SETTINGS_SEEN_KEY = "local-model-gateway-chat-settings-seen";
     const SESSION_KEY = "local-model-gateway-chat-key";
     const REMEMBERED_KEY = "local-model-gateway-chat-remembered-key";
     const STATS_LIMIT = 300;
+    const WEB_TOOL_ROUNDS = 3;
+    const WEB_TOOL_CALLS_PER_ROUND = 8;
+    const WEB_QUERY_LIMIT = 240;
+    const EXCHANGE_PREVIEW_LIMIT = 24 * 1024;
 
     const TEXT = {
       chats:"Chats", sidebarToggle:"Collapse / expand chats panel", newChat:"New chat",
@@ -372,11 +448,13 @@
       modelUnknown:"Model: unknown", modelLoaded:"Model: loaded", modelLoading:"Model: loading…",
       modelNotLoaded:"Model: not loaded", modelStateUnknown:"Model: state unavailable",
       needKey:"Enter the API key first.", loadingModels:"Loading models…",
-      imageTooLarge:"image is larger than 1.5 MiB", pdfTooLarge:"PDF is larger than 10 MiB",
+      imageDecodeFailed:"This image could not be decoded by the browser.", fileTooLarge:"File is larger than 10 MiB",
       modelCount:"Models: {n}", modelsEmpty:"The model list is empty.",
       modelsFailed:"Failed to load models: {msg}", answering:"Answering…", answeringCount:"Answering… ({n} parallel)",
-      processingPdf:"Processing PDF…", svgPreview:"SVG kept for display only; I won't send it to the model as PNG.",
-      pdfNoText:"PDF has no text layer; OCR is unavailable", unsupportedType:"unsupported type {type}",
+      preparingAttachment:"Reading file…", attachmentReady:"Ready to send",
+      pdfNoText:"This PDF has no selectable text. Send its pages as images to a vision model.",
+      fileUnsupported:"The selected backend does not support original file inputs. Try sending text or page images, or select another backend.",
+      attachmentPrompt:"Describe the attached material and summarize the key details you can read.",
       imageUnsupported:"The selected model does not support images.", emptyAnswer:"(empty answer)", stopped:"(stopped)",
       errorMessage:"Error: {msg}", storageFull:"Browser storage is full; delete older chats or attachments.",
       retry:"Retry",
@@ -401,7 +479,14 @@
       for (const [name, value] of Object.entries(vars || {})) s = s.replaceAll("{" + name + "}", value);
       return s;
     }
-    let chats = [], currentId = null, pendingAttachments = [], modelInfo = {};
+    let chats = [], currentId = null, modelInfo = {};
+    const attachmentDrafts = new Map();
+    const originalFileData = new WeakMap();
+    let attachmentDatabase;
+    const modelExchanges = new WeakMap();
+    const exchangePreviews = new WeakMap();
+    let visibleExchange = null, exchangeFrame = 0;
+    let visibleConversation = null;
     const activeStreams = [];
     let modelLoading = false, pdfjsPromise = null;
     let logsOpen = false, logController = null, thinkingByModel = {};
@@ -420,11 +505,89 @@
     async function putChat(chat) {
       const value = readChats();
       const index = value.findIndex((entry) => entry.id === chat.id);
-      if (index === -1) value.push(chat); else value[index] = chat;
+      const saved = { ...chat, messages: chat.messages.map((message) => message.attachments?.length
+        ? { ...message, attachments: message.attachments.map(({ key, kind, name, ...payload }) => key ? { key, kind, name } : { kind, name, ...payload }) }
+        : message) };
+      if (index === -1) value.push(saved); else value[index] = saved;
       writeChats(value);
     }
     async function deleteChat(id) { writeChats(readChats().filter((chat) => chat.id !== id)); }
     async function clearAllChats() { writeChats([]); }
+    function newLocalId() {
+      return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    }
+    async function attachmentTransaction(mode, operate) {
+      attachmentDatabase ??= new Promise((resolve, reject) => {
+        const request = indexedDB.open("llama-trunk-attachments", 1);
+        request.onupgradeneeded = () => request.result.createObjectStore("files", { keyPath: ["chatId", "key"] });
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      }).catch((error) => { attachmentDatabase = null; throw error; });
+      const database = await attachmentDatabase;
+      return new Promise((resolve, reject) => {
+        const transaction = database.transaction("files", mode);
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error || new Error("Attachment storage was interrupted."));
+        operate(transaction.objectStore("files"));
+      });
+    }
+    async function storeSentAttachments(chatId, attachments) {
+      const records = attachments.filter((attachment) => !attachment.key).map((attachment) => ({
+        chatId, key: newLocalId(), payload: attachment, original: originalFileData.get(attachment),
+      }));
+      if (!records.length) return;
+      await attachmentTransaction("readwrite", (store) => records.forEach((record) => store.put(record)));
+      for (const { key, payload } of records) payload.key = key;
+    }
+    async function restoreSentAttachments(chatsToRestore) {
+      const entries = chatsToRestore.flatMap((chat) => chat.messages.flatMap((message) =>
+        (message.attachments || []).filter((attachment) => attachment.key).map((attachment) => ({ chatId: chat.id, attachment }))));
+      if (!entries.length) return;
+      await attachmentTransaction("readonly", (store) => {
+        for (const { chatId, attachment } of entries) {
+          const request = store.get([chatId, attachment.key]);
+          request.onsuccess = () => {
+            const record = request.result;
+            if (!record) { attachment.missing = true; return; }
+            Object.assign(attachment, record.payload);
+            if (record.original) originalFileData.set(attachment, record.original);
+          };
+        }
+      });
+    }
+    function storeModelExchange(chatId, trace) {
+      return attachmentTransaction("readwrite", (store) => store.put({ chatId, key: trace.key, trace }));
+    }
+    async function saveChatExchange(chat, trace, requestMessage, assistant) {
+      await storeModelExchange(chat.id, trace);
+      if (chat.messages.includes(assistant)) assistant.exchangeKey = trace.key;
+      if (requestMessage && modelExchanges.get(requestMessage) === trace) requestMessage.exchangeKey = trace.key;
+      if (modelExchanges.get(chat) === trace) chat.exchangeKey = trace.key;
+    }
+    async function restoreModelExchanges(chatsToRestore) {
+      const entries = chatsToRestore.flatMap((chat) => [chat, ...chat.messages]
+        .filter((entry) => entry.exchangeKey).map((entry) => ({ chatId: chat.id, entry })));
+      if (!entries.length) return;
+      await attachmentTransaction("readonly", (store) => {
+        const reads = new Map();
+        for (const { chatId, entry } of entries) {
+          const key = entry.exchangeKey;
+          if (!reads.has(key)) reads.set(key, store.get([chatId, key]));
+          reads.get(key).addEventListener("success", ({ target }) => {
+            if (target.result?.trace) {
+              target.result.trace.finished = true;
+              modelExchanges.set(entry, target.result.trace);
+            }
+          });
+        }
+      });
+    }
+    function removeStoredAttachments(chatId) {
+      return attachmentTransaction("readwrite", (store) => {
+        if (chatId) store.delete(IDBKeyRange.bound([chatId, ""], [chatId, "\uffff"]));
+        else store.clear();
+      });
+    }
     function currentChat() { return chats.find((chat) => chat.id === currentId); }
     function token() { return $("apiKey").value.trim(); }
     function headers() { return { "Authorization": "Bearer " + token(), "Content-Type": "application/json" }; }
@@ -631,8 +794,8 @@
       else localStorage.removeItem(REMEMBERED_KEY);
       saveSettings();
     }
-    function openSettings() { $("settingsPanel").classList.add("open"); }
-    function closeSettings() { $("settingsPanel").classList.remove("open"); }
+    function openSettings() { if (!$("settingsPanel").open) $("settingsPanel").showModal(); }
+    function closeSettings() { $("settingsPanel").close(); }
     function saveSettings() {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({
         baseUrl: $("baseUrl").value.trim(), model: $("model").value, systemPrompt: $("systemPrompt").value,
@@ -775,9 +938,28 @@
 
     function loadPdfJs() {
       if (!pdfjsPromise) {
-        pdfjsPromise = import("/chat/vendor/pdf.min.mjs").then((pdfjs) => {
-          pdfjs.GlobalWorkerOptions.workerSrc = "/chat/vendor/pdf.worker.min.mjs";
-          return pdfjs;
+        pdfjsPromise = new Promise((resolve, reject) => {
+          const integrity = document.querySelector('meta[name="pdf-integrity"]')?.content;
+          if (!integrity) {
+            reject(new Error("PDF assets are unavailable. Use a matching router build and set ui.assets to chat/assets."));
+            return;
+          }
+          const script = document.createElement("script");
+          script.type = "module";
+          script.src = "/chat/vendor/pdf.min.mjs";
+          script.integrity = integrity;
+          script.onload = () => {
+            script.remove();
+            const pdfjs = globalThis.pdfjsLib;
+            if (!pdfjs) { reject(new Error("Could not load PDF.js")); return; }
+            pdfjs.GlobalWorkerOptions.workerSrc = "/chat/vendor/pdf.worker.min.mjs";
+            resolve(pdfjs);
+          };
+          script.onerror = () => { script.remove(); reject(new Error("Could not load PDF.js")); };
+          document.head.append(script);
+        }).catch((error) => {
+          pdfjsPromise = null;
+          throw error;
         });
       }
       return pdfjsPromise;
@@ -804,7 +986,7 @@
         for (const attribute of [...element.attributes]) {
           const name = attribute.name.toLowerCase();
           if (name.startsWith("on")) element.removeAttribute(attribute.name);
-          else if ((name === "href" || name === "xlink:href") && !/^(data:image\/|https?:\/\/)/i.test(attribute.value)) element.removeAttribute(attribute.name);
+          else if ((name === "href" || name === "xlink:href") && !/^(#|data:image\/(?:png|jpeg|gif|webp);)/i.test(attribute.value)) element.removeAttribute(attribute.name);
         }
       }
       return new XMLSerializer().serializeToString(document);
@@ -817,90 +999,261 @@
       image.alt = "SVG";
       return image;
     }
-    async function svgToPngDataURL(dataURL) {
-      return new Promise((resolve, reject) => {
+    function attachmentKind(file) {
+      if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) return "pdf";
+      if (file.type.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|avif|svg|ico)$/i.test(file.name)) return "image";
+      if (file.type.startsWith("text/") || /\.(txt|md|csv|tsv|log|json|ya?ml|xml)$/i.test(file.name)) return "text";
+      return "file";
+    }
+    async function prepareImage(file) {
+      const svg = file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
+      const source = svg ? new Blob([sanitizeSVG(await file.text())], { type: "image/svg+xml" }) : file;
+      const url = URL.createObjectURL(source);
+      try {
         const image = new Image();
-        image.onload = () => {
-          const width = image.naturalWidth || 1024;
-          const height = image.naturalHeight || 1024;
-          const scale = Math.min(1, 2048 / Math.max(width, height));
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.max(1, Math.round(width * scale));
-          canvas.height = Math.max(1, Math.round(height * scale));
-          canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL("image/png"));
-        };
-        image.onerror = () => reject(new Error("Could not convert SVG"));
-        image.src = dataURL;
-      });
+        image.src = url;
+        try { await image.decode(); }
+        catch { throw new Error(t("imageDecodeFailed")); }
+        if (!image.naturalWidth || !image.naturalHeight) throw new Error(t("imageDecodeFailed"));
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d");
+        const mime = file.type === "image/jpeg" || /\.jpe?g$/i.test(file.name) ? "image/jpeg" : "image/png";
+        let scale = Math.min(1, 2048 / Math.max(image.naturalWidth, image.naturalHeight));
+        while (true) {
+          canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          const encoded = await new Promise((resolve) => canvas.toBlob(resolve, mime, 0.88));
+          if (!encoded) throw new Error(t("imageDecodeFailed"));
+          if (encoded.size <= IMAGE_SEND_LIMIT) return fileToDataURL(encoded);
+          scale *= 0.7;
+        }
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+    async function withPdf(file, read) {
+      const pdfjs = await loadPdfJs();
+      const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), cMapUrl: "/chat/vendor/cmaps/", cMapPacked: true, useWasm: false });
+      try { return await read(await task.promise); }
+      finally { await task.destroy(); }
     }
     async function extractPdf(file) {
-      const pdfjs = await loadPdfJs();
-      const document = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), cMapUrl: "/chat/vendor/cmaps/", cMapPacked: true }).promise;
-      const pages = [];
-      for (let number = 1; number <= document.numPages; number += 1) {
-        const page = await document.getPage(number);
-        const content = await page.getTextContent();
-        pages.push(content.items.filter((item) => "str" in item).map((item) => item.str).join(" "));
+      return withPdf(file, async (pdf) => {
+        const pages = [];
+        for (let number = 1; number <= pdf.numPages; number += 1) {
+          const page = await pdf.getPage(number);
+          const content = await page.getTextContent();
+          pages.push(content.items.filter((item) => "str" in item).map((item) => item.str).join(" "));
+          page.cleanup();
+        }
+        return { text: pages.join("\n\n").trim(), pages: pdf.numPages };
+      });
+    }
+    async function renderPdfPages(file, first, last) {
+      return withPdf(file, async (pdf) => {
+        const images = [];
+        const canvas = document.createElement("canvas");
+        for (let number = first; number <= last; number += 1) {
+          const page = await pdf.getPage(number);
+          const size = page.getViewport({ scale: 1 });
+          const viewport = page.getViewport({ scale: 1600 / Math.max(size.width, size.height) });
+          canvas.width = Math.max(1, Math.ceil(viewport.width));
+          canvas.height = Math.max(1, Math.ceil(viewport.height));
+          await page.render({ canvas, viewport }).promise;
+          images.push(canvas.toDataURL("image/jpeg", 0.84));
+          page.cleanup();
+        }
+        return images;
+      });
+    }
+    async function prepareAttachment(entry, chatId) {
+      entry.attachment = null;
+      entry.error = "";
+      entry.notice = "";
+      entry.preparing = true;
+      if (currentId === chatId) renderAttachments();
+      try {
+        const { file, kind, name, mode } = entry;
+        if (file.size > FILE_LIMIT) throw new Error(t("fileTooLarge"));
+        if (mode === "original") {
+          const type = kind === "pdf" ? "application/pdf" : file.type || "application/octet-stream";
+          const attachment = { kind: "file", name };
+          originalFileData.set(attachment, await fileToDataURL(new Blob([file], { type })));
+          entry.attachment = attachment;
+        } else if (kind === "pdf" && mode === "images") {
+          const range = entry.range.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+          const first = Number(range?.[1]), last = Number(range?.[2] || range?.[1]);
+          if (!range || first < 1 || last < first || last > entry.pdf.pages || last - first >= PDF_IMAGE_PAGES) {
+            throw new Error("Choose up to " + PDF_IMAGE_PAGES + " consecutive pages between 1 and " + entry.pdf.pages + ".");
+          }
+          const images = await renderPdfPages(file, first, last);
+          entry.attachment = { kind: "pdf-images", name, images, first };
+        } else if (kind === "pdf") {
+          if (!entry.pdf.text) throw new Error(t("pdfNoText"));
+          entry.attachment = { kind, name, text: entry.pdf.text, pages: entry.pdf.pages };
+        } else if (mode === "text") {
+          entry.attachment = { kind: "text", name, text: await file.text() };
+        } else {
+          entry.attachment = { kind: "image", name, dataUrl: await prepareImage(file) };
+        }
+      } catch (error) {
+        entry.error = error.message || String(error);
+      } finally {
+        entry.preparing = false;
+        if (currentId === chatId) renderAttachments();
       }
-      return { text: pages.join("\n\n").trim(), pages: document.numPages };
     }
     async function addFiles(files) {
-      for (const file of files) {
-        try {
-          if (file.type.startsWith("image/")) {
-            if (file.size > IMAGE_LIMIT) throw new Error(t("imageTooLarge"));
-            const dataURL = await fileToDataURL(file);
-            const isSVG = file.type === "image/svg+xml" || (file.name || "").toLowerCase().endsWith(".svg");
-            let apiDataURL = dataURL;
-            if (isSVG) {
-              try { apiDataURL = await svgToPngDataURL(dataURL); }
-              catch { status(t("svgPreview")); }
-            }
-            pendingAttachments.push({ kind: "image", name: file.name || (isSVG ? "image.svg" : "clipboard.png"), dataUrl: dataURL, apiDataURL });
-          } else if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
-            if (file.size > PDF_LIMIT) throw new Error(t("pdfTooLarge"));
-            status(t("processingPdf"));
-            const result = await extractPdf(file);
-            if (!result.text) throw new Error(t("pdfNoText"));
-            pendingAttachments.push({ kind: "pdf", name: file.name || "dokument.pdf", text: result.text, pages: result.pages });
-            status("");
-          } else {
-            throw new Error(t("unsupportedType", { type: file.type || file.name }));
-          }
-        } catch (error) { status(error.message); }
+      const chatId = currentId;
+      if (!chatId || !files.length) return;
+      let draft = attachmentDrafts.get(chatId);
+      if (!draft) {
+        draft = [];
+        attachmentDrafts.set(chatId, draft);
       }
+      const entries = files.map((file) => {
+        const kind = attachmentKind(file);
+        const mode = kind === "image" ? "images" : kind === "file" ? "original" : "text";
+        return { file, kind, mode, name: file.name || "attachment", range: "1", preparing: true };
+      });
+      draft.push(...entries);
       renderAttachments();
+      for (const entry of entries) {
+        if (attachmentDrafts.get(chatId) !== draft) return;
+        if (!draft.includes(entry)) continue;
+        if (entry.kind === "pdf" && entry.file.size <= FILE_LIMIT) {
+          try {
+            entry.pdf = await extractPdf(entry.file);
+            const modalities = modelInfo[$("model").value]?.modalities;
+            entry.mode = entry.pdf.text && modalities?.length && !modalities.includes("image") ? "text" : "images";
+            const last = Math.min(entry.pdf.pages, PDF_IMAGE_PAGES);
+            entry.range = last > 1 ? "1-" + last : "1";
+          } catch (error) {
+            entry.error = error.message || String(error);
+            entry.mode = "original";
+            entry.preparing = false;
+            if (currentId === chatId) renderAttachments();
+            continue;
+          }
+        }
+        if (draft.includes(entry)) await prepareAttachment(entry, chatId);
+      }
+    }
+    function attachmentOptions(entry, chatId) {
+      const controls = document.createElement("div");
+      controls.className = "attachment-options";
+      const label = document.createElement("label");
+      label.textContent = "Send as";
+      const mode = document.createElement("select");
+      if (entry.pdf?.text || entry.kind === "text") mode.add(new Option("Text", "text"));
+      if (entry.kind === "image" || entry.pdf) mode.add(new Option(entry.kind === "pdf" ? "Page images (vision)" : "Image (vision)", "images"));
+      mode.add(new Option("Original file", "original"));
+      mode.value = entry.mode;
+      mode.disabled = entry.preparing;
+      mode.onchange = () => {
+        entry.mode = mode.value;
+        void prepareAttachment(entry, chatId);
+      };
+      label.append(mode);
+      controls.append(label);
+      if (entry.pdf && entry.mode === "images") {
+        const pages = document.createElement("label");
+        pages.textContent = "Pages (1–" + entry.pdf.pages + ")";
+        const input = document.createElement("input");
+        input.type = "text";
+        input.value = entry.range;
+        input.placeholder = "1 or 2-4";
+        input.disabled = entry.preparing;
+        input.onchange = () => {
+          entry.range = input.value;
+          void prepareAttachment(entry, chatId);
+        };
+        pages.append(input);
+        controls.append(pages);
+      }
+      if (!entry.preparing && entry.error && entry.kind === "pdf" && !entry.pdf && entry.mode === "original" && entry.file.size <= FILE_LIMIT) {
+        const useOriginal = document.createElement("button");
+        useOriginal.type = "button";
+        useOriginal.textContent = "Use original file";
+        useOriginal.onclick = () => void prepareAttachment(entry, chatId);
+        controls.append(useOriginal);
+      }
+      return controls;
     }
     function renderAttachments() {
+      const chatId = currentId;
+      const draft = attachmentDrafts.get(chatId) || [];
+      $("send").disabled = draft.some((entry) => !entry.attachment);
       $("attachments").replaceChildren();
-      pendingAttachments.forEach((attachment, index) => {
-        const chip = document.createElement("span");
+      const failedTrace = modelExchanges.get(currentChat());
+      if (failedTrace && !draft.some((entry) => entry.rejectedExchange === failedTrace)) {
+        const button = exchangeButton(failedTrace, "Show source of last failed send");
+        $("attachments").append(button);
+      }
+      draft.forEach((entry) => {
+        const chip = document.createElement("div");
         chip.className = "attachment-chip";
-        const label = document.createElement("span");
-        label.textContent = (attachment.kind === "pdf" ? "PDF: " : "Image: ") + attachment.name;
+        chip.dataset.state = entry.error || entry.notice ? "error" : entry.attachment ? "ready" : "reading";
+        const info = document.createElement("div");
+        info.className = "attachment-info";
+        if (entry.attachment?.kind === "pdf") {
+          info.append(pdfPreview(entry.attachment));
+        } else {
+          const label = document.createElement("span");
+          const prefix = entry.kind === "pdf" ? "PDF: " : entry.kind === "image" ? "Image: " : "";
+          label.textContent = prefix + entry.name;
+          info.append(label);
+        }
+        if (entry.file.size <= FILE_LIMIT && (!entry.preparing || entry.pdf)) info.append(attachmentOptions(entry, chatId));
+        const status = document.createElement("span");
+        status.className = "attachment-status";
+        status.textContent = entry.error || entry.notice || (entry.attachment?.kind === "file"
+          ? "Requires native file support from the selected backend."
+          : entry.attachment?.kind === "pdf-images"
+            ? "Ready for vision · " + entry.attachment.images.length + " of " + entry.pdf.pages + " pages"
+            : t(entry.attachment ? "attachmentReady" : "preparingAttachment"));
+        info.append(status);
         const remove = document.createElement("button");
         remove.type = "button"; remove.textContent = "×"; remove.title = t("removeAttachment");
-        remove.onclick = () => { pendingAttachments.splice(index, 1); renderAttachments(); };
-        chip.append(label, remove);
+        remove.setAttribute("aria-label", t("removeAttachment") + " " + entry.name);
+        remove.onclick = () => { draft.splice(draft.indexOf(entry), 1); renderAttachments(); };
+        chip.append(info);
+        if (entry.rejectedExchange) chip.append(exchangeButton(entry.rejectedExchange));
+        chip.append(remove);
         $("attachments").append(chip);
       });
     }
 
     // ── Markdown ──────────────────────────────
 
-    function fallbackCopy(text, button) {
+    function fallbackCopy(text) {
       const area = document.createElement("textarea");
       area.value = text; area.style.position = "fixed"; area.style.opacity = "0";
-      document.body.append(area); area.select();
-      try { document.execCommand("copy"); button.textContent = "✓"; setTimeout(() => { button.textContent = "⧉"; }, 1200); }
-      catch { button.textContent = "!"; }
-      area.remove();
+      const focused = document.activeElement;
+      (focused?.closest("dialog[open]") || document.body).append(area);
+      area.select();
+      try { return document.execCommand("copy"); }
+      finally { area.remove(); focused?.focus(); }
     }
-    function copyText(text, button) {
-      const done = () => { button.textContent = "✓"; setTimeout(() => { button.textContent = "⧉"; }, 1200); };
-      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, button));
-      else fallbackCopy(text, button);
+    async function copyText(text, button) {
+      if (!text) return;
+      button.dataset.copyLabel ??= button.textContent;
+      let copied = false;
+      if (navigator.clipboard?.writeText) {
+        try { await navigator.clipboard.writeText(text); copied = true; } catch {}
+      }
+      if (!copied) {
+        try { copied = fallbackCopy(text); } catch {}
+      }
+      if (button.hasAttribute("data-copy-icon")) {
+        button.dataset.copyState = copied ? "done" : "error";
+        button.title = copied ? "Copied" : "Copy failed";
+        setTimeout(() => { delete button.dataset.copyState; button.title = button.getAttribute("aria-label"); }, 1200);
+      } else {
+        button.textContent = copied ? "✓" : "Copy failed";
+        setTimeout(() => { button.textContent = button.dataset.copyLabel; }, 1200);
+      }
     }
     function appendInline(parent, text) {
       const pattern = new RegExp("(`[^`]+`|\\*\\*[^*]+\\*\\*|\\*[^*]+\\*|\\[[^\\]]+\\]\\((https?:\\/\\/[^)\\s]+)\\))", "g");
@@ -990,26 +1343,157 @@
         }
       }
     }
+    function pdfPreview(attachment) {
+      const details = document.createElement("details");
+      details.className = "pdf-attachment";
+      const summary = document.createElement("summary");
+      const pageCount = attachment.pages === 1 ? "1 page" : attachment.pages + " pages";
+      summary.textContent = "PDF: " + attachment.name + " (" + pageCount + ")";
+      const pre = document.createElement("pre");
+      pre.textContent = attachment.text;
+      details.append(summary, pre);
+      return details;
+    }
     function renderMessageAttachments(parent, attachments) {
       for (const attachment of attachments || []) {
-        if (attachment.kind === "image") {
+        if (attachment.missing) {
+          const label = document.createElement("div");
+          label.textContent = attachment.name + " (saved attachment is unavailable)";
+          parent.append(label);
+        } else if (attachment.kind === "image") {
           const image = document.createElement("img");
           image.className = "attachment-image"; image.src = attachment.dataUrl; image.alt = attachment.name || "Image";
           parent.append(image);
         } else if (attachment.kind === "pdf") {
-          const details = document.createElement("details");
-          details.className = "pdf-attachment";
-          const summary = document.createElement("summary");
-          summary.textContent = "PDF: " + attachment.name + " (" + attachment.pages + " str.)";
-          const pre = document.createElement("pre");
-          pre.textContent = attachment.text;
-          details.append(summary, pre);
-          parent.append(details);
+          parent.append(pdfPreview(attachment));
+        } else if (attachment.kind === "pdf-images") {
+          const label = document.createElement("div");
+          const lastPage = attachment.first + attachment.images.length - 1;
+          const pages = lastPage === attachment.first ? "page " + lastPage : "pages " + attachment.first + "–" + lastPage;
+          label.textContent = "PDF: " + attachment.name + " · " + pages + " sent as images";
+          parent.append(label);
+          for (const [index, src] of attachment.images.entries()) {
+            const image = document.createElement("img");
+            image.className = "attachment-image"; image.src = src;
+            image.alt = attachment.name + " · page " + (attachment.first + index);
+            parent.append(image);
+          }
+        } else if (attachment.kind === "file" || attachment.kind === "text") {
+          const label = document.createElement("div");
+          label.textContent = attachment.name + (attachment.kind === "text" ? " (text)" :
+            originalFileData.has(attachment) ? " (original file)" : " (original file no longer available)");
+          parent.append(label);
         }
       }
     }
 
     // ── Messages ──────────────────────────────
+
+    function messageAction(label, icon) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "icon-button exchange-button";
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      button.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icon + '</svg>';
+      return button;
+    }
+    function exchangeButton(trace, label = "Show request and response source") {
+      const button = messageAction(label, '<path d="M5.5 4 2 8l3.5 4m5-8L14 8l-3.5 4M9 3.5l-2 9"/>');
+      button.setAttribute("aria-haspopup", "dialog");
+      button.onclick = () => {
+        visibleExchange = trace;
+        $("exchangeRound").replaceChildren();
+        renderExchange();
+        $("exchangePanel").showModal();
+      };
+      return button;
+    }
+    function yamlSource(value, depth = 0) {
+      const pad = "  ".repeat(depth);
+      const scalar = (item) => item === null || typeof item !== "object" || !Object.keys(item).length;
+      if (scalar(value)) return pad + JSON.stringify(value);
+      const children = Array.isArray(value)
+        ? value.map((child) => ["-", child])
+        : Object.entries(value).map(([key, child]) => {
+          const label = /^(?!(?:true|false|null|yes|no|on|off)$)[a-z_][\w-]*$/i.test(key) ? key : JSON.stringify(key);
+          return [label + ":", child];
+        });
+      return children.map(([label, child]) => scalar(child)
+        ? pad + label + " " + JSON.stringify(child)
+        : pad + label + "\n" + yamlSource(child, depth + 1)).join("\n");
+    }
+    function diagnosticValue(source) {
+      try { return JSON.parse(source); } catch {}
+      if (!/^data:/m.test(source)) return source;
+      return source.split(/\r?\n\r?\n|\r\r/).filter((frame) => frame.trim()).map((frame) => {
+        const lines = frame.split(/\r\n|\n|\r/);
+        const data = lines.filter((line) => line.startsWith("data:")).map((line) => line.slice(5).replace(/^ /, "")).join("\n");
+        const event = {};
+        const fields = lines.filter((line) => line && !line.startsWith("data:"));
+        if (fields.length) event.fields = fields;
+        if (data) {
+          try { event.data = JSON.parse(data); }
+          catch { event.data = data; }
+        }
+        return event;
+      });
+    }
+    function exchangeText(source, format) {
+      if (!source || format === "raw") return source;
+      const value = diagnosticValue(source);
+      return format === "yaml" ? yamlSource(value) : JSON.stringify(value, null, 2);
+    }
+    function renderExchangeBody(node, source, formatted) {
+      const previous = exchangePreviews.get(node);
+      if (previous?.source === source && previous.formatted === formatted) return;
+      exchangePreviews.set(node, { source, formatted });
+      if (!formatted) { node.textContent = source; return; }
+      const tokens = /("(?:\\.|[^"\\])*\")(\s*:)?|([a-z_][\w-]*)(?=:)|\b(?:true|false|null)\b|-?\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b/gi;
+      const fragment = document.createDocumentFragment();
+      let end = 0;
+      for (const match of source.matchAll(tokens)) {
+        fragment.append(source.slice(end, match.index));
+        const token = document.createElement("span");
+        token.className = match[2] || match[3] ? "exchange-key" : match[1] ? "exchange-string" : "exchange-value";
+        token.textContent = match[0];
+        fragment.append(token);
+        end = match.index + match[0].length;
+      }
+      fragment.append(source.slice(end));
+      node.replaceChildren(fragment);
+    }
+    function renderExchange() {
+      if (!visibleExchange) return;
+      const rounds = $("exchangeRound");
+      const { exchanges, finished } = visibleExchange;
+      while (rounds.options.length < exchanges.length) {
+        const index = rounds.options.length;
+        rounds.add(new Option("Request " + (index + 1), index));
+      }
+      rounds.hidden = $("exchangeRoundLabel").hidden = exchanges.length < 2;
+      const exchange = exchanges[rounds.selectedIndex];
+      const request = exchange?.request || "";
+      const response = exchange?.preview || "";
+      const format = $("exchangeFormat").value;
+      const completeRequest = request.length <= EXCHANGE_PREVIEW_LIMIT;
+      const completeResponse = (exchange?.length || 0) <= EXCHANGE_PREVIEW_LIMIT;
+      const shownRequest = completeRequest ? exchangeText(request, format) : request.slice(0, EXCHANGE_PREVIEW_LIMIT);
+      const shownResponse = completeResponse ? exchangeText(response, format) : response;
+      renderExchangeBody($("exchangeRequest"), shownRequest.slice(0, EXCHANGE_PREVIEW_LIMIT), format !== "raw");
+      renderExchangeBody($("exchangeResponse"), shownResponse.slice(0, EXCHANGE_PREVIEW_LIMIT) || (finished ? "No response body received." : "Waiting for response…"), format !== "raw");
+      $("exchangeStatus").textContent = exchange?.status
+        ? "HTTP " + exchange.status + (exchange.complete ? "" : finished ? " · Response interrupted" : " · Receiving…")
+        : finished ? "No HTTP response" : "Sending…";
+      $("copyExchangeRequest").disabled = !request;
+      $("copyExchangeResponse").disabled = !response;
+      $("copyExchangeBoth").disabled = !request || !response;
+      $("exchangePreviewNote").hidden = completeRequest && completeResponse && shownRequest.length <= EXCHANGE_PREVIEW_LIMIT && shownResponse.length <= EXCHANGE_PREVIEW_LIMIT;
+    }
+    function refreshExchange(trace) {
+      if (visibleExchange !== trace || exchangeFrame) return;
+      exchangeFrame = requestAnimationFrame(() => { exchangeFrame = 0; renderExchange(); });
+    }
 
     function statsOf(message) {
       const s = message.stats;
@@ -1040,6 +1524,14 @@
       role.textContent = message.role === "user"
         ? "You"
         : "Assistant" + (roleModel ? " · " + roleModel : "");
+      const trace = modelExchanges.get(message);
+      if (message.content || trace) {
+        const copy = messageAction("Copy message text", '<rect x="5" y="5" width="8" height="9" rx="1"/><path d="M3 11V3a1 1 0 0 1 1-1h6"/>');
+        copy.setAttribute("data-copy-icon", "");
+        copy.onclick = () => void copyText(message.content, copy);
+        role.append(copy);
+      }
+      if (trace) role.append(exchangeButton(trace));
       const bubble = document.createElement("div");
       bubble.className = "bubble";
       renderMessageAttachments(bubble, message.attachments);
@@ -1105,7 +1597,9 @@
         remove.onclick = async () => {
           try {
             await deleteChat(chat.id);
+            attachmentDrafts.delete(chat.id);
             chats = chats.filter((entry) => entry.id !== chat.id);
+            void removeStoredAttachments(chat.id).catch(() => status("Could not remove attachments from browser storage."));
             if (currentId === chat.id) currentId = chats[0]?.id || null;
             if (!currentId) await newChat(); else render();
           } catch (error) { status(error.message); }
@@ -1127,6 +1621,7 @@
     }
     function render() {
       const chat = currentChat();
+      renderAttachments();
       document.title = (chat?.title || "Chat") + " — Local chat";
       const messages = chat?.messages || [];
       if (messages.length) $("messages").replaceChildren(...messages.map(messageNode));
@@ -1136,7 +1631,7 @@
         const title = document.createElement("h2");
         title.textContent = "How can I help?";
         const hint = document.createElement("p");
-        hint.textContent = "Start a conversation. You can paste an image, SVG or a text PDF.";
+        hint.textContent = "Attach files, or paste an image from the clipboard.";
         empty.append(title, hint);
         $("messages").replaceChildren(empty);
       }
@@ -1153,16 +1648,17 @@
       renderChats();
     }
     async function newChat() {
-      const chat = { id: crypto.randomUUID(), title: t("newChat"), messages: [], updatedAt: Date.now() };
+      const id = newLocalId();
+      const chat = { id, title: t("newChat"), messages: [], updatedAt: Date.now() };
       await putChat(chat);
       chats.unshift(chat); currentId = chat.id;
-      pendingAttachments = []; renderAttachments(); render(); $("input").focus();
+      render(); $("input").focus();
     }
 
     // ── Models ────────────────────────────────
 
     async function loadModels() {
-      if (!token()) { status(t("needKey")); $("apiKey").focus(); openSettings(); return; }
+      if (!token()) { status(t("needKey")); openSettings(); $("apiKey").focus(); return; }
       status(t("loadingModels"));
       try {
         const response = await fetch(apiUrl("/v1/models"), { headers: headers() });
@@ -1207,74 +1703,108 @@
     // ── Sending ───────────────────────────────
 
     // ── Web tools (public APIs, credential-free) ──
-    function webEnabled() { return $("webSearch").checked || $("webNews").checked || $("webWiki").checked; }
     function webTools() {
       const tools = [];
-      if ($("webSearch").checked) tools.push({ type: "function", function: { name: "web_search", description: "Web search (DuckDuckGo, falls back to Wikipedia). Returns an abstract and links.", parameters: { type: "object", properties: { query: { type: "string", description: "Search query" } }, required: ["query"] } } });
-      if ($("webNews").checked) tools.push({ type: "function", function: { name: "news", description: "News from several sources: GDELT global news monitor and Hacker News.", parameters: { type: "object", properties: { query: { type: "string", description: "Topic" } }, required: ["query"] } } });
-      if ($("webWiki").checked) tools.push({ type: "function", function: { name: "wikipedia", description: "Wikipedia: find an article and return its summary.", parameters: { type: "object", properties: { query: { type: "string", description: "Article topic" } }, required: ["query"] } } });
+      if ($("webSearch").checked) tools.push({ type: "function", function: { name: "web_search", description: "Search DuckDuckGo Instant Answers, with Wikipedia as a fallback. Returns sources and links.", parameters: { type: "object", properties: { query: { type: "string", description: "Search query" } }, required: ["query"] } } });
+      if ($("webNews").checked) tools.push({ type: "function", function: { name: "news", description: "Find recent stories from GDELT and Hacker News.", parameters: { type: "object", properties: { query: { type: "string", description: "Topic" } }, required: ["query"] } } });
+      if ($("webWiki").checked) tools.push({ type: "function", function: { name: "wikipedia", description: "Find a Wikipedia article and return its introduction and link.", parameters: { type: "object", properties: { query: { type: "string", description: "Article topic" } }, required: ["query"] } } });
       return tools;
     }
-    async function getJSON(url) {
-      const response = await fetch(url);
-      const text = await response.text();
+    async function getWebJSON(url, signal) {
+      const response = await fetch(url, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
+        credentials: "omit", referrerPolicy: "no-referrer",
+      });
       if (!response.ok) throw new Error("HTTP " + response.status);
-      try { return JSON.parse(text); }
-      catch { throw new Error(text.slice(0, 120) || ("HTTP " + response.status)); }
+      const data = await response.json();
+      if (data?.error) throw new Error("Provider returned an API error");
+      return data;
     }
-    async function execWebTool(name, argsJson) {
-      let args = {}; try { args = JSON.parse(argsJson || "{}"); } catch {}
-      const query = String(args.query || "").trim();
-      if (!query) return JSON.stringify({ error: "missing query" });
-      const q = encodeURIComponent(query);
+    async function searchWeb(query, signal) {
       try {
-        if (name === "web_search") {
-          const data = await getJSON("https://api.duckduckgo.com/?q=" + q + "&format=json&no_html=1&skip_disambig=1");
-          const results = (data.RelatedTopics || []).filter((topic) => topic.Text).slice(0, 5).map((topic) => ({ text: topic.Text, url: topic.FirstURL || null }));
-          if (data.AbstractText || results.length) {
-            return JSON.stringify({ answer: data.AbstractText || null, source: data.AbstractURL || null, results });
-          }
-          const wiki = await getJSON("https://en.wikipedia.org/w/api.php?action=opensearch&search=" + q + "&limit=5&format=json&origin=*");
-          return JSON.stringify({ answer: null, results: (wiki[1] || []).map((title, i) => ({ text: title, url: (wiki[3] || [])[i] || null })) });
+        const data = await getWebJSON("https://api.duckduckgo.com/?q=" + query + "&format=json&no_html=1&skip_disambig=1", signal);
+        const topics = (data.RelatedTopics || []).flatMap((topic) => topic.Topics || [topic]);
+        const results = [...(data.Results || []), ...topics].filter((topic) => topic.Text).slice(0, 5)
+          .map((topic) => ({ text: topic.Text, url: topic.FirstURL || null }));
+        if (data.AbstractText || results.length) return { provider: "DuckDuckGo", answer: data.AbstractText || null, source: data.AbstractURL || null, results };
+      } catch {
+        signal.throwIfAborted();
+      }
+      const data = await getWebJSON("https://en.wikipedia.org/w/api.php?action=opensearch&search=" + query + "&limit=5&format=json&origin=*", signal);
+      const results = (data[1] || []).map((title, i) => ({ text: title, url: data[3]?.[i] || null }));
+      return { provider: "Wikipedia", results };
+    }
+    async function searchNews(query, signal) {
+      const sources = await Promise.allSettled([
+        getWebJSON("https://api.gdeltproject.org/api/v2/doc/doc?query=" + query + "&mode=artlist&format=json&maxrecords=7&sort=datedesc", signal),
+        getWebJSON("https://hn.algolia.com/api/v1/search_by_date?query=" + query + "&tags=story&hitsPerPage=5", signal),
+      ]);
+      signal.throwIfAborted();
+      const items = [];
+      const unavailable = [];
+      const [gdelt, hn] = sources;
+      if (gdelt.status === "fulfilled") {
+        for (const article of gdelt.value.articles || []) {
+          if (article.title && article.url) items.push({ title: article.title, url: article.url, source: article.domain || "GDELT", seen: article.seendate || null });
         }
-        if (name === "news") {
-          const items = [];
-          const notes = [];
-          try {
-            const gdelt = await getJSON("https://api.gdeltproject.org/api/v2/doc/doc?query=" + q + "&mode=artlist&format=json&maxrecords=8");
-            for (const article of gdelt.articles || []) {
-              let host = null; try { host = new URL(article.url).hostname; } catch {}
-              items.push({ title: article.title, url: article.url, source: host, seen: article.seendate || null });
-            }
-          } catch (error) { notes.push("gdelt: " + error.message); }
-          try {
-            const hn = await getJSON("https://hn.algolia.com/api/v1/search?query=" + q + "&hitsPerPage=5");
-            for (const hit of hn.hits || []) {
-              items.push({ title: hit.title, url: hit.url || ("https://news.ycombinator.com/item?id=" + hit.objectID), source: "news.ycombinator.com", seen: hit.created_at || null });
-            }
-          } catch (error) { notes.push("hn: " + error.message); }
-          if (!items.length) return JSON.stringify({ error: "no results", notes });
-          return JSON.stringify({ items: items.slice(0, 12), notes: notes.length ? notes : undefined });
+      } else unavailable.push("GDELT");
+      if (hn.status === "fulfilled") {
+        for (const hit of hn.value.hits || []) {
+          if (hit.title) items.push({ title: hit.title, url: hit.url || ("https://news.ycombinator.com/item?id=" + hit.objectID), source: "Hacker News", seen: hit.created_at || null });
         }
-        if (name === "wikipedia") {
-          const search = await getJSON("https://en.wikipedia.org/w/api.php?action=opensearch&search=" + q + "&limit=1&format=json&origin=*");
-          const title = (search[1] || [])[0];
-          if (!title) return JSON.stringify({ error: "no article", query });
-          const summary = await getJSON("https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(title));
-          return JSON.stringify({ title: summary.title, extract: (summary.extract || "").slice(0, 1200), url: summary.content_urls?.desktop?.page || null });
-        }
-        return JSON.stringify({ error: "unknown tool " + name });
-      } catch (error) { return JSON.stringify({ error: error.message }); }
+      } else unavailable.push("Hacker News");
+      return { items, unavailable };
+    }
+    async function searchWikipedia(query, signal) {
+      const data = await getWebJSON("https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=" + query + "&gsrlimit=1&prop=extracts%7Cinfo&exintro=1&explaintext=1&inprop=url&format=json&formatversion=2&origin=*", signal);
+      const page = data.query?.pages?.[0];
+      if (!page) return { error: "No article found" };
+      return { title: page.title, extract: (page.extract || "").slice(0, 1200), url: page.fullurl || null };
+    }
+    async function execWebTool(call, allowedTools, signal) {
+      const { name, arguments: argsJson } = call.function;
+      if (!allowedTools.has(name) || !webTools().some((tool) => tool.function.name === name)) {
+        return JSON.stringify({ error: "Tool is disabled or unknown" });
+      }
+      let args;
+      try { args = JSON.parse(argsJson || "{}"); }
+      catch { return JSON.stringify({ error: "Invalid tool arguments" }); }
+      const query = typeof args?.query === "string" ? args.query.trim() : "";
+      if (!query || query.length > WEB_QUERY_LIMIT) return JSON.stringify({ error: "Query must be between 1 and " + WEB_QUERY_LIMIT + " characters" });
+      try {
+        signal.throwIfAborted();
+        const q = encodeURIComponent(query);
+        const result = await (name === "web_search" ? searchWeb(q, signal) :
+          name === "news" ? searchNews(q, signal) : searchWikipedia(q, signal));
+        return JSON.stringify(result);
+      } catch {
+        signal.throwIfAborted();
+        return JSON.stringify({ error: "Lookup failed" });
+      }
     }
     function apiMessage(message) {
       if (!message.attachments?.length) return { role: message.role, content: message.content };
       const parts = [];
+      const text = [];
       for (const attachment of message.attachments) {
-        if (attachment.kind === "image") parts.push({ type: "image_url", image_url: { url: attachment.apiDataURL || attachment.dataUrl } });
-        else if (attachment.kind === "pdf") parts.push({ type: "text", text: "[PDF " + attachment.name + "]\n" + attachment.text });
+        if (attachment.missing) text.push("[Attachment " + attachment.name + " is no longer available.]");
+        else if (attachment.kind === "image") parts.push({ type: "image_url", image_url: { url: attachment.apiDataURL || attachment.dataUrl } });
+        else if (attachment.kind === "pdf") text.push("[PDF " + attachment.name + "]\n" + attachment.text);
+        else if (attachment.kind === "pdf-images") {
+          text.push("[PDF " + attachment.name + ", starting at page " + attachment.first + "]");
+          for (const url of attachment.images) parts.push({ type: "image_url", image_url: { url } });
+        } else if (attachment.kind === "text") {
+          text.push("[File " + attachment.name + "]\n" + attachment.text);
+        } else if (attachment.kind === "file") {
+          const data = originalFileData.get(attachment);
+          if (data) parts.push({ type: "file", file: { filename: attachment.name, file_data: data } });
+          else text.push("[Original attachment " + attachment.name + " is no longer available in this tab.]");
+        }
       }
-      if (message.content) parts.push({ type: "text", text: message.content });
-      return { role: message.role, content: parts };
+      text.push(message.content?.trim() || t("attachmentPrompt"));
+      const prompt = text.join("\n\n");
+      const content = parts.length ? [...parts, { type: "text", text: prompt }] : prompt;
+      return { role: message.role, content };
     }
     let lastStats = null;
     function activeLive() { return activeStreams.length ? activeStreams[activeStreams.length - 1].live : null; }
@@ -1301,31 +1831,91 @@
         });
       } else node.textContent = "";
     }
+    async function* chatEvents(response, capture) {
+      if (!(response.headers.get("Content-Type") || "").includes("text/event-stream")) {
+        const raw = await response.text();
+        capture(raw, true);
+        const data = JSON.parse(raw);
+        yield { usage: data.usage, delta: data.choices?.[0]?.message, error: data.error };
+        return;
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          const text = decoder.decode(value, { stream: !done });
+          capture(text, done);
+          buffer += text;
+          let boundary;
+          while ((boundary = /\r?\n\r?\n|\r\r/.exec(buffer)) || (done && buffer)) {
+            const frame = boundary ? buffer.slice(0, boundary.index) : buffer;
+            buffer = boundary ? buffer.slice(boundary.index + boundary[0].length) : "";
+            const data = [];
+            for (const line of frame.split(/\r\n|\n|\r/)) {
+              if (line.startsWith(":")) yield { comment: line };
+              else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+            }
+            const payload = data.join("\n").trim();
+            if (payload === "[DONE]") { capture("", true); return; }
+            if (payload) {
+              const chunk = JSON.parse(payload);
+              yield { usage: chunk.usage, delta: chunk.choices?.[0]?.delta, error: chunk.error };
+            }
+          }
+          if (done) return;
+        }
+      } finally {
+        await reader.cancel().catch(() => {});
+        reader.releaseLock();
+      }
+    }
+    function modelRequestError(statusCode, detail, sendsOriginalFile) {
+      const description = String(typeof detail === "string" ? detail : detail?.message || "").trim().slice(0, 240);
+      const evidence = [description, detail?.code, detail?.param].filter(Boolean).join(" ");
+      if (sendsOriginalFile && (statusCode === 415 || statusCode === 501 ||
+          ([0, 400, 422].includes(statusCode) && /\bfile(?:s|_data|_id)?\b|\battachment\b|(?:unsupported|invalid|unknown|unrecognized).{0,60}(?:content|part|type)/i.test(evidence)))) {
+        return Object.assign(new Error(t("fileUnsupported")), { fileUnsupported: true });
+      }
+      if (sendsOriginalFile && [400, 422].includes(statusCode) && !description) {
+        return new Error("The backend rejected the request (HTTP " + statusCode + "). It may not support original file inputs.");
+      }
+      return new Error(statusCode ? "HTTP " + statusCode + (description ? ": " + description : "") : description || "Model request failed");
+    }
     async function send(event, retryMsg) {
       event?.preventDefault();
       const chat = currentChat();
       const content = $("input").value.trim();
-      const attachments = pendingAttachments;
       if (!chat) return;
+      const draft = attachmentDrafts.get(chat.id) || [];
+      if (!retryMsg && draft.some((entry) => !entry.attachment)) return;
+      const attachments = retryMsg ? [] : draft.map((entry) => entry.attachment);
       if (retryMsg) {
         const idx = chat.messages.indexOf(retryMsg);
         if (idx !== -1) chat.messages.splice(idx, 1);
       } else if (!content && !attachments.length) return;
-      if (!token()) { status(t("needKey")); $("apiKey").focus(); openSettings(); return; }
+      if (!token()) { status(t("needKey")); openSettings(); $("apiKey").focus(); return; }
       if (!$("model").value) { status(t("modelFirst")); return; }
       const selectedModel = $("model").value;
       const info = modelInfo[selectedModel];
-      const hasImage = attachments.some((attachment) => attachment.kind === "image");
+      const hasImage = attachments.some((attachment) => attachment.kind === "image" || attachment.kind === "pdf-images");
       if (hasImage && info?.modalities?.length && !info.modalities.includes("image")) {
         status(t("imageUnsupported")); return;
       }
+      let sentMessage;
       if (!retryMsg) {
         $("input").value = ""; autosizeInput();
-        pendingAttachments = []; renderAttachments();
+        attachmentDrafts.delete(chat.id);
         if (!chat.messages.length) chat.title = (content || attachments[0]?.name || "Chat").slice(0, 48);
-        chat.messages.push({ role: "user", content, attachments });
+        sentMessage = { role: "user", content: content || t("attachmentPrompt"), attachments };
+        chat.messages.push(sentMessage);
       }
       const assistant = { role: "assistant", content: "", model: selectedModel };
+      const trace = { key: newLocalId(), exchanges: [], finished: false };
+      modelExchanges.set(assistant, trace);
+      const requestMessage = sentMessage || chat.messages.findLast((message) => message.role === "user");
+      if (requestMessage) modelExchanges.set(requestMessage, trace);
       chat.messages.push(assistant); chat.updatedAt = Date.now();
       chats = [chat, ...chats.filter((entry) => entry.id !== chat.id)];
       render();
@@ -1347,120 +1937,163 @@
       const messages = [];
       if ($("systemPrompt").value.trim()) messages.push({ role: "system", content: $("systemPrompt").value.trim() });
       messages.push(...chat.messages.filter((message) => message !== assistant).map(apiMessage));
+      const sendsOriginalFile = messages.some((message) => Array.isArray(message.content) && message.content.some((part) => part.type === "file"));
       const body = { model: selectedModel, messages, stream: true, temperature: Number($("temperature").value), stream_options: { include_usage: true } };
       const thinking = $("thinking").value;
       if (thinking !== "auto") {
         body.chat_template_kwargs = { enable_thinking: thinking !== "off" };
         if (thinking !== "off") body.reasoning_effort = thinking;
       }
-      if (webEnabled()) body.tools = webTools();
+      const tools = webTools();
+      const allowedTools = new Set(tools.map((tool) => tool.function.name));
+      if (tools.length) body.tools = tools;
       stream.live = { startAt: performance.now(), prefillDone: 0, prefillTotal: 0, firstTokAt: null, genTok: null, genTps: null };
       renderMessageStatsLive();
+      let firstRound = true;
       try {
-       for (let iteration = 0; ; iteration += 1) {
-        let response = await fetch(apiUrl("/v1/chat/completions"), {
-          method: "POST", headers: headers(), signal: stream.controller.signal,
-          body: JSON.stringify(body),
-        });
-        if (!response.ok) throw new Error("HTTP " + response.status);
-        modelLoading = false; await refreshModelState();
-        if (!(response.headers.get("Content-Type") || "").includes("text/event-stream")) {
-          // Non-streaming backend: wrap its JSON reply as one SSE event so the
-          // render loop below stays the single code path.
-          const data = await response.json();
-          const choice = (data.choices || [])[0] || {};
-          const sse = "data: " + JSON.stringify({ id: data.id, object: "chat.completion.chunk", created: data.created, model: data.model, usage: data.usage, choices: [{ index: 0, delta: choice.message || {}, finish_reason: choice.finish_reason }] }) + "\n\ndata: [DONE]\n\n";
-          response = new Response(sse, { headers: { "Content-Type": "text/event-stream" } });
-        }
-        const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = "";
-        let usage = null, reasoning = "", toolCalls = [];
-        while (true) {
-          const { value, done } = await reader.read(); if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          let boundary;
-          while ((boundary = buffer.indexOf("\n\n")) !== -1) {
-            const part = buffer.slice(0, boundary); buffer = buffer.slice(boundary + 2);
-            for (const line of part.split("\n")) {
-              if (line.startsWith(":")) {
-                const progress = line.match(/processed=(\d+)\s+total=(\d+)/);
-                if (progress && !stream.live.firstTokAt) {
-                  stream.live.prefillDone = Number(progress[1]); stream.live.prefillTotal = Number(progress[2]);
-                  renderMessageStatsLive();
+        for (let round = 0; ; round += 1) {
+          firstRound = round === 0;
+          const exchange = { request: JSON.stringify(body), response: [], preview: "", length: 0 };
+          trace.exchanges.push(exchange);
+          refreshExchange(trace);
+          if (firstRound && chats.includes(chat)) {
+            try {
+              if (sentMessage?.attachments.length) await storeSentAttachments(chat.id, sentMessage.attachments);
+              if (chats.includes(chat)) await saveChatExchange(chat, trace, requestMessage, assistant);
+              if (chats.includes(chat)) await putChat(chat);
+            } catch { status("Could not save this request in browser storage."); }
+          }
+          const capture = (text, complete) => {
+            if (text) {
+              exchange.response.push(text);
+              exchange.length += text.length;
+              exchange.preview += text.slice(0, EXCHANGE_PREVIEW_LIMIT - exchange.preview.length);
+            }
+            exchange.complete = complete;
+            refreshExchange(trace);
+          };
+          const response = await fetch(apiUrl("/v1/chat/completions"), {
+            method: "POST", headers: headers(), signal: stream.controller.signal,
+            body: exchange.request,
+          });
+          exchange.status = response.status;
+          refreshExchange(trace);
+          if (!response.ok) {
+            const raw = await response.text();
+            capture(raw, true);
+            let detail = raw;
+            try { detail = JSON.parse(raw).error || raw; } catch {}
+            throw modelRequestError(response.status, detail, sendsOriginalFile);
+          }
+          modelLoading = false; await refreshModelState();
+          let usage = null;
+          let roundContent = "";
+          const calls = new Map();
+          for await (const event of chatEvents(response, capture)) {
+            if (event.error) throw modelRequestError(0, event.error, sendsOriginalFile);
+            const progress = event.comment?.match(/processed=(\d+)\s+total=(\d+)/);
+            if (progress && !stream.live.firstTokAt) {
+              stream.live.prefillDone = Number(progress[1]);
+              stream.live.prefillTotal = Number(progress[2]);
+              renderMessageStatsLive();
+            }
+            if (event.usage) {
+              usage = event.usage;
+              stream.live.genTok = usage.completion_tokens;
+              const seconds = (performance.now() - stream.live.firstTokAt) / 1000;
+              if (stream.live.firstTokAt && seconds > 0) stream.live.genTps = usage.completion_tokens / seconds;
+              renderMessageStatsLive();
+            }
+            const delta = event.delta;
+            if (Array.isArray(delta?.tool_calls)) {
+              for (const [position, part] of delta.tool_calls.entries()) {
+                const index = part.index ?? position;
+                if (!calls.has(index)) {
+                  if (calls.size >= WEB_TOOL_CALLS_PER_ROUND) throw new Error("Too many web tool calls");
+                  calls.set(index, { id: "", type: "function", function: { name: "", arguments: "" } });
                 }
-                continue;
+                const call = calls.get(index);
+                if (part.id) call.id = part.id;
+                if (part.function?.name && part.function.name !== call.function.name) call.function.name += part.function.name;
+                if (part.function?.arguments) call.function.arguments += part.function.arguments;
               }
-              if (!line.startsWith("data:")) continue;
-              const payload = line.slice(5).trim(); if (payload === "[DONE]") continue;
-              try {
-                const chunk = JSON.parse(payload);
-                if (chunk.usage) {
-                  usage = chunk.usage;
-                  stream.live.genTok = usage.completion_tokens;
-                  const seconds = (performance.now() - stream.live.firstTokAt) / 1000;
-                  if (stream.live.firstTokAt && seconds > 0) stream.live.genTps = usage.completion_tokens / seconds;
-                  renderMessageStatsLive();
-                }
-                const delta = chunk.choices?.[0]?.delta;
-                if (Array.isArray(delta?.tool_calls)) {
-                  for (const tc of delta.tool_calls) {
-                    const idx = tc.index || 0;
-                    if (!toolCalls[idx]) toolCalls[idx] = { id: "", type: "function", function: { name: "", arguments: "" } };
-                    if (tc.id) toolCalls[idx].id = tc.id;
-                    if (tc.function?.name) toolCalls[idx].function.name = tc.function.name;
-                    if (tc.function?.arguments) toolCalls[idx].function.arguments += tc.function.arguments;
-                  }
-                }
-                if (delta?.reasoning_content) {
-                  reasoning += delta.reasoning_content;
-                  assistant.reasoning = reasoning;
-                  if (stream.thinkingPre?.isConnected) stream.thinkingPre.textContent = reasoning;
-                }
-                if (delta?.content) {
-                  if (!stream.live.firstTokAt) {
-                    stream.live.firstTokAt = performance.now();
-                    if (usage?.prompt_tokens) stream.live.prefillTotal = stream.live.prefillTotal || usage.prompt_tokens;
-                    if (stream.thinkingDetails) stream.thinkingDetails.open = false;
-                  }
-                  assistant.content += delta.content;
-                  if (currentId === stream.chatId && stream.markdown?.isConnected) {
-                    renderMarkdown(stream.markdown, assistant.content);
-                    chatScrollBottom();
-                  }
-                }
-              } catch {}
+            }
+            if (delta?.reasoning_content) {
+              assistant.reasoning = (assistant.reasoning || "") + delta.reasoning_content;
+              if (stream.thinkingPre?.isConnected) stream.thinkingPre.textContent = assistant.reasoning;
+            }
+            if (delta?.content) {
+              if (!stream.live.firstTokAt) {
+                stream.live.firstTokAt = performance.now();
+                if (usage?.prompt_tokens) stream.live.prefillTotal = stream.live.prefillTotal || usage.prompt_tokens;
+                if (stream.thinkingDetails) stream.thinkingDetails.open = false;
+              }
+              roundContent += delta.content;
+              assistant.content += delta.content;
+              if (currentId === stream.chatId && stream.markdown?.isConnected) {
+                renderMarkdown(stream.markdown, assistant.content);
+                chatScrollBottom();
+              }
             }
           }
-        }
-        if (toolCalls.length && webEnabled() && iteration < 3) {
-          if (currentId === stream.chatId) status(t("webTool", { name: toolCalls.map((call) => call.function.name).join(", ") }));
-          const results = [];
-          for (const call of toolCalls) {
-            const content = await execWebTool(call.function.name, call.function.arguments);
-            results.push({ role: "tool", tool_call_id: call.id, content });
+          if (calls.size) {
+            if (!body.tools) throw new Error("The model requested a tool when no tools were offered");
+            const toolCalls = [...calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call);
+            if (toolCalls.some((call) => !call.id || !call.function.name) ||
+                new Set(toolCalls.map((call) => call.id)).size !== toolCalls.length) {
+              throw new Error("The model returned an invalid tool call");
+            }
+            if (currentId === stream.chatId) status(t("webTool", { name: toolCalls.map((call) => call.function.name).join(", ") }));
+            const results = await Promise.all(toolCalls.map(async (call) => ({
+              role: "tool", tool_call_id: call.id,
+              content: await execWebTool(call, allowedTools, stream.controller.signal),
+            })));
+            messages.push({ role: "assistant", content: roundContent || null, tool_calls: toolCalls }, ...results);
+            if (round + 1 >= WEB_TOOL_ROUNDS) delete body.tools;
+            continue;
           }
-          body.messages = [...messages, { role: "assistant", content: null, tool_calls: toolCalls }, ...results];
-          continue;
+          const endedAt = performance.now();
+          if (!assistant.content) assistant.content = t("emptyAnswer");
+          assistant.stats = {
+            ts: Date.now(), model: selectedModel,
+            prompt: usage?.prompt_tokens ?? null, completion: usage?.completion_tokens ?? null,
+            firstTokenMs: stream.live.firstTokAt ? stream.live.firstTokAt - stream.live.startAt : null,
+            genMs: stream.live.firstTokAt ? endedAt - stream.live.firstTokAt : null,
+          };
+          break;
         }
-        const endedAt = performance.now();
-        if (!assistant.content) assistant.content = t("emptyAnswer");
-        assistant.stats = {
-          ts: Date.now(), model: selectedModel,
-          prompt: usage?.prompt_tokens ?? null, completion: usage?.completion_tokens ?? null,
-          firstTokenMs: stream.live.firstTokAt ? stream.live.firstTokAt - stream.live.startAt : null,
-          genMs: stream.live.firstTokAt ? endedAt - stream.live.firstTokAt : null,
-        };
-        break;
-       }
       } catch (error) {
-        if (error.name === "AbortError") { if (!assistant.content) assistant.content = t("stopped"); }
+        if (firstRound && !assistant.content && sentMessage && draft.length && currentId === chat.id &&
+            !attachmentDrafts.has(chat.id) && !$("input").value &&
+            chat.messages.at(-2) === sentMessage && chat.messages.at(-1) === assistant) {
+          chat.messages.splice(-2);
+          const affected = error.fileUnsupported ? draft.filter((entry) => entry.mode === "original") : draft;
+          const notice = error.name === "AbortError" ? "Sending stopped. The attachment is ready to retry." : error.message;
+          for (const entry of affected) entry.notice = notice;
+          (affected[0] || draft[0]).rejectedExchange = trace;
+          modelExchanges.set(chat, trace);
+          attachmentDrafts.set(chat.id, draft);
+          $("input").value = content; autosizeInput();
+        } else if (error.name === "AbortError") { if (!assistant.content) assistant.content = t("stopped"); }
         else { assistant.content = t("errorMessage", { msg: error.message }); assistant.error = true; status(error.message); }
       } finally {
+        trace.finished = true;
+        refreshExchange(trace);
         const pos = activeStreams.indexOf(stream); if (pos !== -1) activeStreams.splice(pos, 1);
         modelLoading = false;
         const done = statsOf(assistant); if (done) lastStats = done;
         renderMessageStatsLive();
         chat.updatedAt = Date.now();
-        try { await putChat(chat); } catch (error) { status(error.message); }
+        if (sentMessage?.attachments.length && chat.messages.includes(sentMessage) && chats.includes(chat)) {
+          try { await storeSentAttachments(chat.id, sentMessage.attachments); }
+          catch { status("Could not save sent attachments in browser storage."); }
+        }
+        if (trace.exchanges.length && chats.includes(chat)) {
+          try { await saveChatExchange(chat, trace, requestMessage, assistant); }
+          catch { status("Could not save request and response source in browser storage."); }
+        }
+        try { if (chats.some((entry) => entry.id === chat.id)) await putChat(chat); }
+        catch (error) { status(error.message); }
         updateStreamsUI();
         if (currentId === stream.chatId) render();
         await refreshModelState();
@@ -1478,6 +2111,41 @@
       const chat = currentChat(); if (!chat) return;
       const url = URL.createObjectURL(new Blob([JSON.stringify(chat, null, 2)], { type: "application/json" }));
       const link = document.createElement("a"); link.href = url; link.download = chat.title.replace(/[^\w-]+/g, "-") + ".json"; link.click(); URL.revokeObjectURL(url);
+    }
+    function conversationSnapshot(chat) {
+      const messages = chat.messages.map(({ role, model, content, reasoning, attachments }) => {
+        const message = { role, content };
+        if (model) message.model = model;
+        if (reasoning) message.reasoning = reasoning;
+        if (attachments?.length) message.attachments = attachments.map(({ name, kind, text, pages, first, images }) => {
+          const entry = { name, kind };
+          if (text) entry.text = text;
+          if (pages) entry.pages = pages;
+          if (images?.length) entry.pageRange = [first, first + images.length - 1];
+          return entry;
+        });
+        return message;
+      });
+      return { title: chat.title, messages };
+    }
+    function conversationText() {
+      const format = $("conversationFormat").value;
+      const chat = visibleConversation;
+      if (format === "json") return JSON.stringify(chat, null, 2);
+      if (format === "yaml") return yamlSource(chat);
+      return chat.messages.map(({ role, model, content, reasoning, attachments }) => [
+        (role === "user" ? "You" : "Assistant") + (model ? " · " + model : ""),
+        reasoning ? "Thinking:\n" + reasoning : "",
+        content,
+        ...(attachments || []).map(({ name, text }) => "Attachment: " + name + (text ? "\n" + text : "")),
+      ].filter(Boolean).join("\n")).join("\n\n");
+    }
+    function renderConversationSource() {
+      if (!visibleConversation) return;
+      const content = conversationText();
+      renderExchangeBody($("conversationBody"), content.slice(0, EXCHANGE_PREVIEW_LIMIT) || "No messages", $("conversationFormat").value !== "text");
+      $("copyConversation").disabled = !visibleConversation.messages.length;
+      $("conversationPreviewNote").hidden = content.length <= EXCHANGE_PREVIEW_LIMIT;
     }
 
     // ── Stats chart ───────────────────────────
@@ -1678,8 +2346,43 @@
       else document.body.classList.remove("sidebar-hidden");
       updateSidebarTitle();
     };
-    $("settingsButton").onclick = () => $("settingsPanel").classList.toggle("open");
+    $("settingsButton").onclick = openSettings;
     $("closeSettings").onclick = closeSettings;
+    $("closeExchange").onclick = () => $("exchangePanel").close();
+    $("exchangePanel").onclose = () => { visibleExchange = null; };
+    $("exchangeRound").onchange = renderExchange;
+    $("exchangeFormat").onchange = renderExchange;
+    $("copyExchangeRequest").onclick = (event) => {
+      const exchange = visibleExchange?.exchanges[$("exchangeRound").selectedIndex];
+      if (exchange) void copyText(exchangeText(exchange.request, $("exchangeFormat").value), event.currentTarget);
+    };
+    $("copyExchangeResponse").onclick = (event) => {
+      const exchange = visibleExchange?.exchanges[$("exchangeRound").selectedIndex];
+      if (exchange) void copyText(exchangeText(exchange.response.join(""), $("exchangeFormat").value), event.currentTarget);
+    };
+    $("copyExchangeBoth").onclick = (event) => {
+      const exchange = visibleExchange?.exchanges[$("exchangeRound").selectedIndex];
+      if (!exchange) return;
+      const response = exchange.response.join("");
+      const format = $("exchangeFormat").value;
+      const pair = { sent: diagnosticValue(exchange.request), received: diagnosticValue(response) };
+      const content = format === "raw" ? "Sent body\n" + exchange.request + "\n\nReceived body\n" + response
+        : format === "yaml" ? yamlSource(pair) : JSON.stringify(pair, null, 2);
+      void copyText(content, event.currentTarget);
+    };
+    $("conversationSource").onclick = () => {
+      const chat = currentChat();
+      if (!chat) return;
+      visibleConversation = conversationSnapshot(chat);
+      renderConversationSource();
+      $("conversationPanel").showModal();
+    };
+    $("closeConversation").onclick = () => $("conversationPanel").close();
+    $("conversationPanel").onclose = () => { visibleConversation = null; };
+    $("conversationFormat").onchange = renderConversationSource;
+    $("copyConversation").onclick = (event) => {
+      if (visibleConversation) void copyText(conversationText(), event.currentTarget);
+    };
     $("refreshModels").onclick = loadModels;
     $("testConnection").onclick = testConnection;
     $("apiKey").onchange = () => { saveApiKey(); if (token()) loadModels(); };
@@ -1835,11 +2538,21 @@
     window.addEventListener("resize", () => { if (!$("modelPop").hidden) closeModelPop(); });
     $("clearChats").onclick = async () => {
       if (!confirm(t("deleteConfirm"))) return;
-      try { await clearAllChats(); chats = []; currentId = null; pendingAttachments = []; renderAttachments(); await newChat(); }
+      try {
+        await clearAllChats();
+        chats = []; currentId = null; attachmentDrafts.clear();
+        for (const stream of activeStreams) stream.controller.abort();
+        void removeStoredAttachments().catch(() => status("Could not remove attachments from browser storage."));
+        await newChat();
+      }
       catch (error) { status(error.message); }
     };
     $("attach").onclick = () => $("fileInput").click();
-    $("fileInput").onchange = async () => { await addFiles([...$("fileInput").files]); $("fileInput").value = ""; };
+    $("fileInput").onchange = (event) => {
+      const files = [...event.target.files];
+      event.target.value = "";
+      void addFiles(files);
+    };
     $("composer").onsubmit = send;
     $("stop").onclick = () => { for (const stream of [...activeStreams]) stream.controller.abort(); };
     function autosizeInput() {
@@ -1859,17 +2572,16 @@
     const composerShortcuts = { a: "attach", u: "transcribeFile", m: "recordAudio" };
     document.addEventListener("keydown", (event) => {
       if (event.defaultPrevented || event.isComposing || event.repeat) return;
-      const settingsOpen = $("settingsPanel").classList.contains("open");
+      if ($("settingsPanel").open || $("exchangePanel").open || $("conversationPanel").open) return;
       if (event.key === "Escape") {
-        if (settingsOpen) closeSettings();
-        else if (!$("modelPop").hidden) { closeModelPop(); $("input").focus(); }
+        if (!$("modelPop").hidden) { closeModelPop(); $("input").focus(); }
         else if (logsOpen) toggleLogs(false);
         else if (!$("stop").disabled) $("stop").click();
         else return;
         event.preventDefault();
         return;
       }
-      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || settingsOpen || logsOpen) return;
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || logsOpen) return;
       // Option on macOS can produce a special character instead of a letter.
       const letter = /^[a-z]$/i.test(event.key) ? event.key : /^Key([A-Z])$/.exec(event.code)?.[1];
       const button = letter && $(composerShortcuts[letter.toLowerCase()]);
@@ -1878,8 +2590,18 @@
       button.click();
     });
     document.addEventListener("paste", async (event) => {
-      const files = [...(event.clipboardData?.items || [])].filter((item) => item.kind === "file").map((item) => item.getAsFile()).filter(Boolean);
-      if (files.length) { event.preventDefault(); await addFiles(files); }
+      if ($("settingsPanel").open || $("exchangePanel").open || $("conversationPanel").open) return;
+      if (event.target !== $("input") && event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
+      const clipboard = event.clipboardData;
+      const files = [...(clipboard?.files || [])];
+      if (!files.length) {
+        for (const item of clipboard?.items || []) {
+          const file = item.kind === "file" && item.getAsFile();
+          if (file) files.push(file);
+        }
+      }
+      const attachments = files.filter((file) => attachmentKind(file) !== "file");
+      if (attachments.length) { event.preventDefault(); await addFiles(attachments); }
     });
     (async () => {
       const rememberedKey = localStorage.getItem(REMEMBERED_KEY) || "";
@@ -1897,6 +2619,15 @@
       setInterval(refreshModelState, 5000);
       try {
         chats = allChats(); currentId = chats[0]?.id || null;
+        try { await restoreSentAttachments(chats); }
+        catch {
+          for (const chat of chats) for (const message of chat.messages) {
+            for (const attachment of message.attachments || []) if (attachment.key) attachment.missing = true;
+          }
+          status("Could not load attachments from browser storage.");
+        }
+        try { await restoreModelExchanges(chats); }
+        catch { status("Could not load request and response sources from browser storage."); }
         if (!currentId) await newChat(); else render();
         setupTranscription();
         if (!localStorage.getItem(SETTINGS_SEEN_KEY)) { openSettings(); localStorage.setItem(SETTINGS_SEEN_KEY, "1"); }
