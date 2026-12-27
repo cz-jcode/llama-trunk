@@ -1,4 +1,4 @@
-# llama-trunk
+# <img src="chat/assets/logo.svg" width="40" height="40" alt=""> llama-trunk
 
 [![CI](https://github.com/cz-jcode/llama-trunk/actions/workflows/ci.yml/badge.svg)](https://github.com/cz-jcode/llama-trunk/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/cz-jcode/llama-trunk/actions/workflows/codeql.yml/badge.svg)](https://github.com/cz-jcode/llama-trunk/actions/workflows/codeql.yml)

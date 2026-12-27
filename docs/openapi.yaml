@@ -316,6 +316,7 @@ components:
         default:
           $ref: '#/components/schemas/BackendReachability'
         nodes:
+          # checkov:skip=CKV_OPENAPI_21:Response size follows the operator's configured topology.
           type: array
           items:
             allOf:
