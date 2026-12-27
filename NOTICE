@@ -6,3 +6,8 @@ incorporates code derived from llama-switch (https://github.com/sukarn-m/
 llama-switch), Copyright (c) 2026 Sukarn, used under the MIT License.
 See LICENSE for the cz.jcode MIT terms; the llama-switch MIT copyright
 and permission notice are preserved in the derived source files.
+
+The chat UI includes unmodified Mozilla PDF.js (pdfjs-dist), distributed
+under the Apache License, Version 2.0. See chat/assets/vendor/LICENSE.
+The bundled Adobe CMaps have separate redistribution terms in
+chat/assets/vendor/cmaps/LICENSE.

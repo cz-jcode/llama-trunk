@@ -206,6 +206,42 @@ Use `GET /trunk/v1/topology` to inspect the discovered tree and
 
 Token-protected endpoints accept `Authorization: Bearer …` or `X-Api-Key`.
 
+### Web tools in chat
+
+Enable search, news, or Wikipedia in chat settings. A model that supports
+OpenAI-style function calling can request lookups and use the results in its
+answer. The browser sends the requested queries directly to the enabled
+providers without the llama-trunk token. Search uses DuckDuckGo Instant Answers
+with a Wikipedia fallback. News uses GDELT and Hacker News.
+
+### Attach files
+
+Use **Attach files** to select local files, or paste an image into the
+composer. Choose **Send as** for each attachment before sending. The browser
+can send PDF pages as images to a vision model, including pages from scanned
+documents. Select up to four consecutive pages per PDF attachment, or choose
+**Text** to use the selectable text when present. Text files can be sent as
+text as well.
+
+**Original file** sends a file content part to the selected backend. Choose
+this option for backends that accept the selected file type. Sent attachments
+are stored with the chat in the browser and can be reused after a reload.
+If the backend rejects the first request before replying, the composer keeps
+the attachments available so you can change the sending mode or backend.
+
+### Copy chat messages and inspect requests
+
+Use the copy icon beside a message for its readable text. The source icon
+beside a sent message or reply shows the actual request and response bodies
+seen by the browser, including tool definitions, streaming events, and
+follow-up requests for tool calls. Choose JSON, YAML, or Raw. Copy either body
+or both in the selected format. Raw preserves the original body text.
+Sources are saved in the browser with the chat. Request headers are excluded.
+
+Use the conversation icon to view or copy the whole chat as text, JSON, or
+YAML. This view includes messages and attachment details. Use a message's
+source icon to inspect the actual attachment data sent to the backend.
+
 ### Speech to text in chat
 
 Set `ui.transcription_model` to a model ID such as

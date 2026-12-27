@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -417,6 +418,33 @@ func TestChatTranscriptionModelAttribute(t *testing.T) {
 	}
 	if after.Header().Get("Content-Security-Policy") != before.Header().Get("Content-Security-Policy") {
 		t.Fatal("the model setting changed the content security policy")
+	}
+}
+
+func TestChatPDFAssetIntegrityAndLicenses(t *testing.T) {
+	cfg := &Config{Server: ServerConfig{Port: 1}, Default: &UpstreamConfig{URL: "http://unused"}}
+	ps := newTestProxy(t, cfg)
+	if err := ps.loadChatHTML("../chat/chat.html"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ps.loadChatAssets("../chat/assets"); err != nil {
+		t.Fatal(err)
+	}
+	page := doReq(t, ps, http.MethodGet, "/", "", nil)
+	integrity := "sha256-" + ps.chatAssetScriptHash
+	if !strings.Contains(page.Body.String(), `<meta name="pdf-integrity" content="`+integrity+`">`) ||
+		!strings.Contains(page.Header().Get("Content-Security-Policy"), "'"+integrity+"'") {
+		t.Fatal("PDF module integrity must match the page's script policy")
+	}
+	for path, notice := range map[string]string{
+		"/chat/vendor/LICENSE":       "Apache License",
+		"/chat/vendor/cmaps/LICENSE": "Adobe Systems Incorporated",
+	} {
+		rec := doReq(t, ps, http.MethodGet, path, "", nil)
+		if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/plain") ||
+			!strings.Contains(rec.Body.String(), notice) {
+			t.Errorf("license %s was not served as text", path)
+		}
 	}
 }
 
