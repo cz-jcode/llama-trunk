@@ -16,8 +16,14 @@
       "properties": {
         "host": { "type": "string", "description": "Bind address. Default 0.0.0.0." },
         "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
-        "api_key": { "type": "string", "description": "Single client token; empty disables auth." },
-        "page_reader": { "type": "boolean", "description": "Enable the read-only public page MCP tool. Defaults to enabled when server.api_key is set." },
+        "api_key": {
+          "description": "One client token or a list of tokens with optional descriptions.",
+          "oneOf": [
+            {"type": "string"},
+            {"$ref": "#/definitions/clientKeys"}
+          ]
+        },
+        "page_reader": { "type": "boolean", "description": "Enable the read-only public page MCP tool. Defaults to enabled with any client token." },
         "tls_cert": { "type": "string" },
         "tls_key": { "type": "string" },
         "cors_allow_origins": {
@@ -77,6 +83,25 @@
     }
   },
   "definitions": {
+    "clientKeys": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "oneOf": [
+          {"type": "string", "minLength": 1},
+          {
+            "type": "object",
+            "required": ["key"],
+            "additionalProperties": false,
+            "properties": {
+              "description": {"type": "string"},
+              "key": {"type": "string", "minLength": 1}
+            }
+          }
+        ]
+      }
+    },
     "node": {
       "type": "object",
       "additionalProperties": false,

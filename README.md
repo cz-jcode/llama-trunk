@@ -40,7 +40,7 @@ separate service or server-side database. No Python or Docker required.
   relayed to the log, and the whole process tree is terminated with the
   gateway.
 - **TLS and access control:** TLS termination, custom CA bundles, CORS
-  policies, one optional client token (`server.api_key`), and per-node
+  policies, [per-client keys](#client-api-keys), and per-node
   bearer tokens.
 
 ## Routing architecture
@@ -204,6 +204,47 @@ Use an `exec` argument list for a native backend executable, for example
 the entire managed process tree when the router exits. Local process RAM
 and VRAM figures are unavailable on Windows.
 
+## Client API keys
+
+Use the same `server.api_key` field for one token or a list. For one client,
+keep the existing configuration.
+
+```yaml
+server:
+  port: 18080
+  api_key: $LLAMA_TRUNK_TOKEN
+```
+
+For multiple clients, replace the scalar with a list. Each entry can be
+a token or a mapping with a key and an optional description.
+
+```yaml
+server:
+  port: 18080
+  api_key:
+    - $TRUNK_OFFICE
+    - description: "Entry router"
+      key: $TRUNK_ENTRY
+```
+
+Without descriptions, the same list fits on one line as
+`api_key: [$TRUNK_OFFICE, $TRUNK_ENTRY]`. Export each variable separately.
+
+```bash
+export TRUNK_OFFICE='<unique laptop key>'
+export TRUNK_ENTRY='<unique router key>'
+bin/llama-trunk --require-auth serve config.yaml
+```
+
+All keys grant the same client access. Descriptions are local labels. Each
+client sends just its own key. Each outbound node still uses one `api_key`.
+
+An empty list, missing list entry secret or duplicate key prevents startup. To revoke access, remove that client's entry
+and restart the router. Keep at least one key configured for protected access.
+The shared `start.sh` launcher passes `--require-auth` to prevent accidentally
+starting without authentication. Direct `serve` allows anonymous access when
+no keys are configured.
+
 ## Configure a topology
 
 A topology defines the backends a router can reach. Set `TOPOLOGY` to pick
@@ -244,7 +285,7 @@ If you set both, `insecure: true` skips verification at runtime and
 the router still validates the CA file at startup.
 
 Use `$VAR` or `${VAR}` for token values and set them in the environment.
-The server token authorizes clients. The router uses each node's own
+Server keys authorize clients. The router uses each node's own
 `api_key` for requests to that node. `config.yaml` is ignored by Git.
 If you already use a separate launcher for your home backend, `start.sh`
 accepts its command through `SWITCH_START`.
@@ -339,7 +380,7 @@ answer. The browser sends the requested queries directly to the enabled
 providers without the llama-trunk token. Search uses DuckDuckGo Instant Answers
 with a Wikipedia fallback. News uses GDELT and Hacker News.
 
-The server makes the page reader available by default when `server.api_key`
+The server makes the page reader available by default when any client key
 is configured. **Read public web pages** is off in chat settings until you
 enable it. Turning off that checkbox cancels pending reads and hides the tool
 from new model requests. Set `server.page_reader: false` to disable the endpoint

@@ -149,7 +149,7 @@ paths:
       tags: [Page reader]
       summary: Send a JSON-RPC message to the embedded page reader
       description: |
-        Available when `server.api_key` is set and `server.page_reader` is
+        Available when a client key is configured and `server.page_reader` is
         enabled. Browser requests with an Origin header must use the router's
         own origin. Request bodies are limited to 24 KiB.
 
@@ -248,7 +248,7 @@ components:
     bearerToken:
       type: http
       scheme: bearer
-      description: Client token configured by `server.api_key`.
+      description: Any token in `server.api_key` (one value or a list).
     apiKey:
       type: apiKey
       in: header

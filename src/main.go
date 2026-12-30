@@ -16,6 +16,7 @@ var version = "0.1.0"
 
 func main() {
 	runExecChild()
+	requireAuth := flag.Bool("require-auth", false, "refuse to serve without a configured client key")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "llama-trunk %s — lightweight OpenAI router front\n\n", version)
 		fmt.Fprintf(os.Stderr, "usage: llama-trunk [serve] [config]\n\n")
@@ -43,6 +44,10 @@ func main() {
 		os.Exit(1)
 	}
 
+	if *requireAuth && !cfg.Server.hasClientKeys() {
+		fmt.Fprintln(os.Stderr, "config error: set server.api_key and export the referenced variables")
+		os.Exit(1)
+	}
 	logger := NewLogger()
 	ps := NewProxyServer(cfg, logger, version)
 
