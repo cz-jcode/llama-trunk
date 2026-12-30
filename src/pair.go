@@ -60,34 +60,12 @@ func pairNodes(path string) error {
 			fmt.Println("Skipping existing name, address or token variable.")
 			continue
 		}
-		answer, err := ask("Verify this address independently. Trust it and add this node? [y/N] ")
+		key, proceed, err := preparePair(&node, variable, ask)
 		if err != nil {
 			return err
 		}
-		if !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes") {
+		if !proceed {
 			continue
-		}
-		node.CAFile, err = ask("Trusted CA PEM path (Enter for system roots): ")
-		if err != nil {
-			return err
-		}
-		key := os.Getenv(variable)
-		if key != "" {
-			answer, err = ask("Send the existing $" + variable + " to " + node.URL + "? [y/N] ")
-			if err != nil {
-				return err
-			}
-			if !strings.EqualFold(answer, "y") {
-				continue
-			}
-		} else {
-			fmt.Print("Remote API key (hidden): ")
-			secret, err := term.ReadPassword(int(os.Stdin.Fd()))
-			fmt.Println()
-			if err != nil {
-				return fmt.Errorf("cannot read key for %s: %w", variable, err)
-			}
-			key = string(secret)
 		}
 		if err := verifyPair(node, key); err != nil {
 			failed++
@@ -95,14 +73,8 @@ func pairNodes(path string) error {
 			continue
 		}
 		node.APIKey = "$" + variable
-		updated, err := appendNode(data, cfg.Topology, node)
+		updated, err := savePairedNode(path, data, cfg.Topology, node)
 		if err != nil {
-			return err
-		}
-		if _, err := parseConfig(path, updated); err != nil {
-			return err
-		}
-		if err := replaceConfig(path, data, updated); err != nil {
 			return err
 		}
 		data = updated
@@ -117,6 +89,28 @@ func pairNodes(path string) error {
 		return fmt.Errorf("%d node(s) failed verification", failed)
 	}
 	return nil
+}
+
+func preparePair(node *UpstreamConfig, variable string, ask func(string) (string, error)) (key string, proceed bool, err error) {
+	answer, err := ask("Verify this address independently. Trust it and add this node? [y/N] ")
+	if err != nil || (!strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes")) {
+		return "", false, err
+	}
+	node.CAFile, err = ask("Trusted CA PEM path (Enter for system roots): ")
+	if err != nil {
+		return "", false, err
+	}
+	if key := os.Getenv(variable); key != "" {
+		answer, err := ask("Send the existing $" + variable + " to " + node.URL + "? [y/N] ")
+		return key, strings.EqualFold(answer, "y"), err
+	}
+	fmt.Print("Remote API key (hidden): ")
+	secret, err := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Println()
+	if err != nil {
+		return "", false, fmt.Errorf("cannot read key for %s: %w", variable, err)
+	}
+	return string(secret), true, nil
 }
 
 func alreadyConfigured(cfg *Config, node UpstreamConfig) bool {
@@ -164,6 +158,20 @@ func verifyPair(node UpstreamConfig, key string) error {
 	return nil
 }
 
+func savePairedNode(path string, original []byte, topology string, node UpstreamConfig) ([]byte, error) {
+	updated, err := appendNode(original, topology, node)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := parseConfig(path, updated); err != nil {
+		return nil, err
+	}
+	if err := replaceConfig(path, original, updated); err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
 // Edit the original YAML tree so expanded secrets and defaults never reach disk.
 func appendNode(data []byte, topology string, node UpstreamConfig) ([]byte, error) {
 	var doc yaml.Node
@@ -177,34 +185,9 @@ func appendNode(data []byte, topology string, node UpstreamConfig) ([]byte, erro
 	if len(doc.Content) != 1 {
 		return nil, fmt.Errorf("empty config")
 	}
-	current := doc.Content[0]
-	for _, field := range []string{"topologies", topology, "nodes"} {
-		if current.Kind != yaml.MappingNode || current.Anchor != "" {
-			return nil, fmt.Errorf("expected an unshared mapping before %q", field)
-		}
-		var next *yaml.Node
-		for i := 0; i < len(current.Content); i += 2 {
-			if current.Content[i].Tag == "!!merge" {
-				return nil, fmt.Errorf("cannot edit merged mappings")
-			}
-			if current.Content[i].Value == field {
-				next = current.Content[i+1]
-			}
-		}
-		if next == nil {
-			if field != "nodes" {
-				return nil, fmt.Errorf("missing %q", field)
-			}
-			next = &yaml.Node{Kind: yaml.SequenceNode}
-			current.Content = append(current.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "nodes"}, next)
-		}
-		current = next
-	}
-	if current.Anchor != "" || (current.Kind != yaml.SequenceNode && current.Tag != "!!null") {
-		return nil, fmt.Errorf("expected an unshared nodes list")
-	}
-	if current.Tag == "!!null" {
-		*current = yaml.Node{Kind: yaml.SequenceNode}
+	nodes, err := editableNodes(doc.Content[0], topology)
+	if err != nil {
+		return nil, err
 	}
 	entry := map[string]string{"name": node.Name, "url": node.URL, "api_key": node.APIKey}
 	if node.CAFile != "" {
@@ -214,7 +197,7 @@ func appendNode(data []byte, topology string, node UpstreamConfig) ([]byte, erro
 	if err := item.Encode(entry); err != nil {
 		return nil, err
 	}
-	current.Content = append(current.Content, &item)
+	nodes.Content = append(nodes.Content, &item)
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
@@ -222,6 +205,53 @@ func appendNode(data []byte, topology string, node UpstreamConfig) ([]byte, erro
 		return nil, err
 	}
 	return buf.Bytes(), enc.Close()
+}
+
+func editableNodes(root *yaml.Node, topology string) (*yaml.Node, error) {
+	parent := root
+	for _, field := range []string{"topologies", topology} {
+		child, err := editableField(parent, field)
+		if err != nil {
+			return nil, err
+		}
+		if child == nil {
+			return nil, fmt.Errorf("missing %q", field)
+		}
+		parent = child
+	}
+	nodes, err := editableField(parent, "nodes")
+	if err != nil {
+		return nil, err
+	}
+	if nodes == nil {
+		nodes = &yaml.Node{Kind: yaml.SequenceNode}
+		parent.Content = append(parent.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "nodes"}, nodes)
+	}
+	if nodes.Anchor != "" || (nodes.Kind != yaml.SequenceNode && nodes.Tag != "!!null") {
+		return nil, fmt.Errorf("expected an unshared nodes list")
+	}
+	if nodes.Tag == "!!null" {
+		*nodes = yaml.Node{Kind: yaml.SequenceNode}
+	}
+	return nodes, nil
+}
+
+// Refuse shared or merged mappings rather than changing other users of the same YAML values.
+func editableField(mapping *yaml.Node, field string) (*yaml.Node, error) {
+	if mapping.Kind != yaml.MappingNode || mapping.Anchor != "" {
+		return nil, fmt.Errorf("expected an unshared mapping before %q", field)
+	}
+	var value *yaml.Node
+	for i := 0; i < len(mapping.Content); i += 2 {
+		key := mapping.Content[i]
+		if key.Tag == "!!merge" {
+			return nil, fmt.Errorf("cannot edit merged mappings")
+		}
+		if key.Value == field {
+			value = mapping.Content[i+1]
+		}
+	}
+	return value, nil
 }
 
 func replaceConfig(path string, original, updated []byte) error {
