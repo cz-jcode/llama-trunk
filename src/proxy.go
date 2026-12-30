@@ -258,7 +258,7 @@ func (ps *ProxyServer) handle(w http.ResponseWriter, r *http.Request) {
 		ps.handlePageMCP(w, r)
 		return
 	}
-	// Security middleware: CORS preflight, single token, CSRF origin.
+	// Security middleware: CORS preflight, client authentication, CSRF origin.
 	if ps.applyCORS(w, r) {
 		return
 	}

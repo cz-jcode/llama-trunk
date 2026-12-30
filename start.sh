@@ -3,9 +3,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-: "${LLAMA_TRUNK_TOKEN:?Set LLAMA_TRUNK_TOKEN to the client token for this router}"
-export LLAMA_TRUNK_TOKEN
-
 # Pick this machine's topology. Default "main".
 TOPOLOGY="${TOPOLOGY:-main}"
 export TOPOLOGY
@@ -22,4 +19,4 @@ if [ -n "${SWITCH_START:-}" ]; then
   trap 'kill "$SWITCH_PID" 2>/dev/null || true' EXIT
 fi
 
-exec bin/llama-trunk serve "$CONFIG"
+exec bin/llama-trunk --require-auth serve "$CONFIG"

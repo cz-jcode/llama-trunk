@@ -19,7 +19,7 @@ import (
 //   - State-changing requests with a disallowed browser Origin are refused
 //     (CSRF defence for /trunk/v1/load, /unload and inference).
 //   - Only known inference paths are forwarded.
-//   - The single client token gates every endpoint but /health and the UI.
+//   - Client tokens gate every endpoint but /health and the UI.
 
 // defaultForwardPaths is the set of inference endpoints the router forwards.
 // Everything else is rejected with 403. It covers the OpenAI-compatible
@@ -188,11 +188,11 @@ func (ps *ProxyServer) checkOrigin(w http.ResponseWriter, r *http.Request) bool 
 	return false
 }
 
-// authenticate enforces the single client token. Every endpoint except the
+// authenticate accepts any configured client token. Every endpoint except the
 // health probe and the UI requires it.
 func (ps *ProxyServer) authenticate(w http.ResponseWriter, r *http.Request) bool {
-	key := ps.cfg.Server.APIKey
-	if key == "" {
+	server := &ps.cfg.Server
+	if !server.hasClientKeys() {
 		return true
 	}
 	switch r.URL.Path {
@@ -202,8 +202,13 @@ func (ps *ProxyServer) authenticate(w http.ResponseWriter, r *http.Request) bool
 	if strings.HasPrefix(r.URL.Path, "/chat/") {
 		return true // UI assets are public when the UI is on
 	}
-	if tokenMatches(r, key) {
+	if tokenMatches(r, server.APIKey) {
 		return true
+	}
+	for _, client := range server.APIKeys {
+		if tokenMatches(r, client.Key) {
+			return true
+		}
 	}
 	w.Header().Set("WWW-Authenticate", `Bearer realm="llama-trunk"`)
 	writeJSONError(w, http.StatusUnauthorized, "missing or invalid API key")
@@ -220,10 +225,7 @@ func tokenMatches(r *http.Request, expected string) bool {
 	} else if h := r.Header.Get("X-Api-Key"); h != "" {
 		presented = strings.TrimSpace(h)
 	}
-	if presented == "" {
-		return false
-	}
-	return subtle.ConstantTimeCompare([]byte(presented), []byte(expected)) == 1
+	return presented != "" && subtle.ConstantTimeCompare([]byte(presented), []byte(expected)) == 1
 }
 
 // isBackendCORSHeader reports whether a response header is a CORS header

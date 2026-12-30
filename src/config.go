@@ -15,7 +15,7 @@ import (
 // topologies; a process selects one with the TOPOLOGY environment variable.
 // (One config may be shared across machines, each picking its topology, or
 // each machine may keep its own config — either works.) The router is a thin
-// front: it owns the public surface (TLS, single token, CORS, chat UI) and
+// front: it owns the public surface (TLS, client tokens, CORS, chat UI) and
 // routes inference to the nodes of the active topology. It holds no model
 // lifecycle.
 type Config struct {
@@ -47,6 +47,11 @@ type Topology struct {
 	ExportLogs bool `yaml:"export_logs"`
 }
 
+type ClientKey struct {
+	Description string `yaml:"description"`
+	Key         string `yaml:"key"`
+}
+
 type ServerConfig struct {
 	TLSCert string `yaml:"tls_cert"`
 	TLSKey  string `yaml:"tls_key"`
@@ -54,10 +59,9 @@ type ServerConfig struct {
 	Host string `yaml:"host"`
 	Port int    `yaml:"port"`
 
-	// APIKey is the single client token gating every endpoint but /health
-	// and the UI. Clients send it as "Authorization: Bearer <key>" or
-	// "X-Api-Key: <key>". Empty means no authentication.
-	APIKey string `yaml:"api_key"`
+	// The scalar and list forms of server.api_key are mutually exclusive.
+	APIKey  string      `yaml:"-"`
+	APIKeys []ClientKey `yaml:"-"`
 	// PageReader exposes the read-only MCP tool. Unset means enabled with a token.
 	PageReader *bool `yaml:"page_reader"`
 
@@ -70,6 +74,59 @@ type ServerConfig struct {
 	ForwardPaths []string `yaml:"forward_paths"`
 }
 
+// Only the public listener accepts a list. Each upstream sends one token.
+func (s *ServerConfig) UnmarshalYAML(n *yaml.Node) error {
+	type plain ServerConfig
+	var raw struct {
+		Fields plain     `yaml:",inline"`
+		Key    yaml.Node `yaml:"api_key"`
+	}
+	if err := n.Decode(&raw); err != nil {
+		return err
+	}
+	*s = ServerConfig(raw.Fields)
+	key := &raw.Key
+	if key.Kind == yaml.AliasNode {
+		key = key.Alias
+	}
+	switch key.Kind {
+	case 0:
+		return nil
+	case yaml.ScalarNode:
+		if key.Tag != "!!str" {
+			return fmt.Errorf("server.api_key must be a string or list")
+		}
+		s.APIKey = key.Value
+	case yaml.SequenceNode:
+		if len(key.Content) == 0 {
+			return fmt.Errorf("server.api_key must contain at least one key")
+		}
+		for i, entry := range key.Content {
+			if entry.Kind == yaml.AliasNode {
+				entry = entry.Alias
+			}
+			var client ClientKey
+			switch entry.Kind {
+			case yaml.ScalarNode:
+				if entry.Tag != "!!str" {
+					return fmt.Errorf("server.api_key[%d] must be a string or key mapping", i)
+				}
+				client.Key = entry.Value
+			case yaml.MappingNode:
+				if err := entry.Decode(&client); err != nil {
+					return fmt.Errorf("invalid server.api_key[%d]", i)
+				}
+			default:
+				return fmt.Errorf("invalid server.api_key[%d]", i)
+			}
+			s.APIKeys = append(s.APIKeys, client)
+		}
+	default:
+		return fmt.Errorf("server.api_key must be a string or list")
+	}
+	return nil
+}
+
 type UIConfig struct {
 	// Enabled toggles the chat UI. Unset means true.
 	Enabled *bool  `yaml:"enabled"`
@@ -79,8 +136,12 @@ type UIConfig struct {
 	TranscriptionModel string `yaml:"transcription_model"`
 }
 
+func (s ServerConfig) hasClientKeys() bool {
+	return s.APIKey != "" || len(s.APIKeys) > 0
+}
+
 func (s ServerConfig) pageReaderEnabled() bool {
-	return strings.TrimSpace(s.APIKey) != "" && (s.PageReader == nil || *s.PageReader)
+	return s.hasClientKeys() && (s.PageReader == nil || *s.PageReader)
 }
 
 func (u UIConfig) enabled() bool {
@@ -154,6 +215,10 @@ func LoadConfig(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseConfig(path, data)
+}
+
+func parseConfig(path string, data []byte) (*Config, error) {
 	var cfg Config
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
@@ -164,6 +229,9 @@ func LoadConfig(path string) (*Config, error) {
 	}
 	// Secrets come from the environment, not the file.
 	cfg.Server.APIKey = expandSecret(cfg.Server.APIKey)
+	for i, client := range cfg.Server.APIKeys {
+		cfg.Server.APIKeys[i].Key = expandSecret(client.Key)
+	}
 	if cfg.Default != nil {
 		cfg.Default.APIKey = expandSecret(cfg.Default.APIKey)
 	}
@@ -230,7 +298,17 @@ func expandSecret(v string) string {
 // Validate checks the config for logical errors and returns the first
 // issue found.
 func (c *Config) Validate() error {
-	if c.Server.PageReader != nil && *c.Server.PageReader && strings.TrimSpace(c.Server.APIKey) == "" {
+	seenKeys := make(map[string]bool, len(c.Server.APIKeys))
+	for i, client := range c.Server.APIKeys {
+		if client.Key == "" || strings.TrimSpace(client.Key) != client.Key || strings.ContainsAny(client.Key, "\r\n") {
+			return fmt.Errorf("server.api_key[%d] is empty or invalid, check the environment", i)
+		}
+		if seenKeys[client.Key] {
+			return fmt.Errorf("server.api_key[%d] duplicates another client key", i)
+		}
+		seenKeys[client.Key] = true
+	}
+	if c.Server.PageReader != nil && *c.Server.PageReader && !c.Server.hasClientKeys() {
 		return fmt.Errorf("server.page_reader requires server.api_key")
 	}
 	if (c.Server.TLSCert == "") != (c.Server.TLSKey == "") {

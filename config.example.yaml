@@ -22,7 +22,7 @@
 # GET /trunk/v1/status.
 description: >
   Single-node llama-trunk: a thin OpenAI-compatible router front in front of
-  a local model switch. Public surface is HTTPS with one client token and an
+  a local model switch. Public surface is HTTPS with client authentication and an
   optional chat UI; inference routes to the home switch (loopback, bare
   model ids) and to chained gateways / plain v1 servers ("<node>/" prefix).
   Nodes chain. The router holds no model lifecycle.
@@ -30,7 +30,12 @@ description: >
 server:
   host: 0.0.0.0
   port: 18080
-  api_key: $LLAMA_TRUNK_TOKEN        # the single client token
+  api_key: $LLAMA_TRUNK_TOKEN
+  # For multiple clients, replace the line above with a list:
+  # api_key:
+  #   - $LLAMA_TRUNK_TOKEN
+  #   - description: "Entry router"
+  #     key: $TRUNK_ENTRY
   # page_reader: false              # disable the page reader (enabled with a client token)
   tls_cert: .tls/cert.pem            # optional; cert+key together
   tls_key: .tls/key.pem
