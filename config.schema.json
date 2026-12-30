@@ -13,6 +13,11 @@
     "server": {
       "type": "object",
       "additionalProperties": false,
+      "dependencies": {
+        "discovery_name": {
+          "required": ["tls_cert", "tls_key", "api_key"]
+        }
+      },
       "properties": {
         "host": { "type": "string", "description": "Bind address. Default 0.0.0.0." },
         "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
@@ -22,6 +27,11 @@
             {"type": "string"},
             {"$ref": "#/definitions/clientKeys"}
           ]
+        },
+        "discovery_name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$",
+          "description": "Optional LAN advertisement name and model prefix. Requires HTTPS and a client token."
         },
         "page_reader": { "type": "boolean", "description": "Enable the read-only public page MCP tool. Defaults to enabled with any client token." },
         "tls_cert": { "type": "string" },

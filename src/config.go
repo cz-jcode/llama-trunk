@@ -56,8 +56,9 @@ type ServerConfig struct {
 	TLSCert string `yaml:"tls_cert"`
 	TLSKey  string `yaml:"tls_key"`
 
-	Host string `yaml:"host"`
-	Port int    `yaml:"port"`
+	DiscoveryName string `yaml:"discovery_name"`
+	Host          string `yaml:"host"`
+	Port          int    `yaml:"port"`
 
 	// The scalar and list forms of server.api_key are mutually exclusive.
 	APIKey  string      `yaml:"-"`
@@ -307,6 +308,14 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("server.api_key[%d] duplicates another client key", i)
 		}
 		seenKeys[client.Key] = true
+	}
+	if name := c.Server.DiscoveryName; name != "" {
+		if !discoveryName.MatchString(name) {
+			return fmt.Errorf("invalid server.discovery_name")
+		}
+		if c.Server.TLSCert == "" || !c.Server.hasClientKeys() {
+			return fmt.Errorf("server.discovery_name requires HTTPS and a client key")
+		}
 	}
 	if c.Server.PageReader != nil && *c.Server.PageReader && !c.Server.hasClientKeys() {
 		return fmt.Errorf("server.page_reader requires server.api_key")

@@ -80,6 +80,11 @@ func (ps *ProxyServer) ListenAndServe() error {
 		}
 		ps.srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}}
 		ps.printHTTPSLinks(ln.Addr().(*net.TCPAddr), cert.Leaf)
+		if ps.cfg.Server.DiscoveryName != "" {
+			stop := make(chan struct{})
+			defer close(stop)
+			go advertise(ln.Addr().(*net.TCPAddr), ps.cfg.Server.DiscoveryName, stop, ps.logger)
+		}
 		return ps.srv.ServeTLS(ln, "", "")
 	}
 	ps.logger.Printf("llama-trunk %s listening on http://%s", ps.version, addr)
