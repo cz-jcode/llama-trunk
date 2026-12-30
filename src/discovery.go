@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-var discoveryName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$`)
+// No underscore: it would collide with a hyphen in the derived token variable.
+var discoveryName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,62}$`)
 var discoveryGroup = &net.UDPAddr{IP: net.IPv4(239, 255, 42, 17), Port: 41808}
 
 const discoveryProtocol = "llama-trunk/1"

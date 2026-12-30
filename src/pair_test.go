@@ -18,7 +18,7 @@ func TestDiscoveryPacket(t *testing.T) {
 	if !ok || n.URL != "https://192.168.1.3:443" || n.Name != "gpu-a" {
 		t.Fatal(n)
 	}
-	for _, bad := range []string{"a/b", "a b", "$HOME", ""} {
+	for _, bad := range []string{"a/b", "a b", "a_b", "$HOME", ""} {
 		if _, ok := discoveredNode(bytes.ReplaceAll(packet, []byte("gpu-a"), []byte(bad)), ip); ok {
 			t.Fatal(bad)
 		}

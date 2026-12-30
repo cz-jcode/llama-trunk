@@ -352,10 +352,11 @@ server:
   tls_key: .tls/key.pem
 ```
 
-Choose a unique name of 1–63 ASCII letters, digits, hyphens or underscores.
-Start with a letter or digit. The name becomes the model prefix. For the
-token variable, the CLI converts the name to uppercase and replaces hyphens
-with underscores, so `gpu-a` and `gpu_a` would share the same variable.
+Choose a unique name of 1–63 ASCII letters, digits or hyphens. Start with a
+letter or digit; underscores are rejected because they would collide with the
+hyphen in the derived token variable. The name becomes the model prefix. For
+the token variable, the CLI converts the name to uppercase and replaces hyphens
+with underscores, so `gpu-a` and `GPU-A` would share the same variable.
 
 Use a stable LAN IPv4 address and a certificate that includes that IP address
 in its subject alternative names. Every two seconds the router announces its
