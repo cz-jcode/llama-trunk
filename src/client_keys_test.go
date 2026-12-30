@@ -10,6 +10,9 @@ func TestClientKeys(t *testing.T) {
 	const data = `
 server:
   port: 18080
+  discovery_name: gpu
+  tls_cert: cert.pem
+  tls_key: key.pem
   api_key:
     - $OFFICE_TOKEN
     - description: "Laptop"

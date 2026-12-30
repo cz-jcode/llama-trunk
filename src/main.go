@@ -19,14 +19,24 @@ func main() {
 	requireAuth := flag.Bool("require-auth", false, "refuse to serve without a configured client key")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "llama-trunk %s — lightweight OpenAI router front\n\n", version)
-		fmt.Fprintf(os.Stderr, "usage: llama-trunk [serve] [config]\n\n")
-		fmt.Fprintf(os.Stderr, "commands:\n  serve   run the router (default)\n\n")
+		fmt.Fprintf(os.Stderr, "usage: llama-trunk [serve | pair nodes] [config]\n\n")
+		fmt.Fprintf(os.Stderr, "commands:\n  serve   run the router (default)\n  pair nodes   discover and add LAN routers (interactive terminal only)\n\n")
 		fmt.Fprintf(os.Stderr, "config: positional arg, $LLAMA_TRUNK_CONFIG, or ./config.yaml\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 
 	args := flag.Args()
+	pair := len(args) > 0 && args[0] == "pair"
+	if pair {
+		if len(args) < 2 || args[1] != "nodes" || len(args) > 3 {
+			flag.Usage()
+			os.Exit(2)
+		}
+		args = args[2:]
+	} else if len(args) > 0 && args[0] == "serve" {
+		args = args[1:]
+	}
 	configPath := ""
 	if len(args) > 0 {
 		configPath = args[len(args)-1]
@@ -38,6 +48,13 @@ func main() {
 		configPath = "config.yaml"
 	}
 
+	if pair {
+		if err := pairNodes(configPath); err != nil {
+			fmt.Fprintln(os.Stderr, "pair nodes:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	cfg, err := LoadConfig(configPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "config error: %v\n", err)
