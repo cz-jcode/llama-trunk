@@ -333,6 +333,13 @@ Use `GET /trunk/v1/topology` to inspect the discovered tree and
 
 ## Discover and pair LAN routers
 
+> **Trusted LAN only.** Discovery broadcasts unauthenticated UDP multicast
+> announcements; anyone on the network can forge them. Before adding a node,
+> pairing shows every announced name and address and you decide which IP
+> receives your token; the key is sent and verified only there. Discovery
+> itself is **not safe as it stands** — use it only on a local network you
+> trust.
+
 Run `pair nodes` on the machine that will **send** requests. In this example,
 the entry router adds the GPU router as `gpu-a`. The GPU router's configuration
 stays unchanged during pairing.
