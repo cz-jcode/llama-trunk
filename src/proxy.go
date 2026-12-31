@@ -379,8 +379,9 @@ func modelIDs(models []map[string]any) []string {
 func (ps *ProxyServer) handleTopology(w http.ResponseWriter, r *http.Request) {
 	senderDepth := upstreamDepth(r)
 	hostname, _ := os.Hostname()
+	memory := readMemory(r.Context())
 	out := map[string]any{
-		"node": map[string]any{"host": ps.cfg.Server.Host, "port": ps.cfg.Server.Port, "name": hostname, "state": "up", "kind": "gateway", "memory": memInfo([]int{os.Getpid()})},
+		"node": map[string]any{"host": ps.cfg.Server.Host, "port": ps.cfg.Server.Port, "name": hostname, "state": "up", "kind": "gateway", "host_memory": memory.host, "memory": memory.memInfo([]int{os.Getpid()})},
 	}
 	if ps.cfg.Description != "" {
 		out["description"] = ps.cfg.Description
@@ -411,7 +412,7 @@ func (ps *ProxyServer) handleTopology(w http.ResponseWriter, r *http.Request) {
 				label = "default"
 			}
 			if pid := ps.sup.pidFor(label); pid > 0 {
-				out["memory"] = memInfo(treePIDs(pid))
+				out["memory"] = memory.memInfo(memory.treePIDs(pid))
 			}
 		}
 	}
@@ -421,7 +422,7 @@ func (ps *ProxyServer) handleTopology(w http.ResponseWriter, r *http.Request) {
 		info := map[string]any{"name": up.Name, "url": up.URL, "exec": up.Exec.set()}
 		if up.Exec.set() {
 			if pid := ps.sup.pidFor(up.Name); pid > 0 {
-				info["memory"] = memInfo(treePIDs(pid))
+				info["memory"] = memory.memInfo(memory.treePIDs(pid))
 			}
 		}
 		switch {
@@ -445,11 +446,8 @@ func (ps *ProxyServer) handleTopology(w http.ResponseWriter, r *http.Request) {
 					info["kind"] = "gateway"
 					info["node"] = remote["node"]
 					info["default"] = remoteHome(remote)
-					info["memory"] = remote["memory"]
-					// a chained trunk reports its own process memory on its
-					// root node; lift it so the tree shows one memory line
-					if nm, ok := remote["node"].(map[string]any); ok && nm["memory"] != nil {
-						info["memory"] = nm["memory"]
+					if backend, _ := remote["memory"].(map[string]any); len(backend) > 0 {
+						info["memory"] = backend
 					}
 					info["upstreams"] = remote["upstreams"]
 				}

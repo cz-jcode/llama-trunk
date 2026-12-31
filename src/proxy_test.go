@@ -496,3 +496,27 @@ func TestDepthLimit(t *testing.T) {
 		t.Error("Topology past depth cap should error")
 	}
 }
+
+func TestTopologyPreservesBackendMemory(t *testing.T) {
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"node":{"memory":{"ram_used_mib":12},"host_memory":{"ram_used_mib":5000}},"memory":{"ram_used_mib":3500,"vram_used_mib":1024}}`)
+	}))
+	defer remote.Close()
+	cfg, _, _ := baseCfg(t)
+	cfg.Nodes[0].URL = remote.URL
+	rec := doReq(t, newTestProxy(t, cfg), http.MethodGet, "/trunk/v1/topology", "", map[string]string{"Authorization": "Bearer tok"})
+	var topo struct {
+		Upstreams []struct {
+			Memory map[string]int
+			Node   struct {
+				Host map[string]int `json:"host_memory"`
+			}
+		}
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &topo); err != nil {
+		t.Fatal(err)
+	}
+	if len(topo.Upstreams) != 1 || topo.Upstreams[0].Memory["vram_used_mib"] != 1024 || topo.Upstreams[0].Node.Host["ram_used_mib"] != 5000 {
+		t.Fatal(rec.Body.String())
+	}
+}

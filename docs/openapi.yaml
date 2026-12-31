@@ -333,6 +333,19 @@ components:
         ram_total_mib: { type: integer }
         vram_used_mib: { type: integer }
         vram_total_mib: { type: integer }
+        gpus:
+          type: array
+          description: Detected GPUs. Shared memory is excluded from VRAM totals. Missing counters are unavailable.
+          items:
+            type: object
+            required: [index]
+            properties:
+              index: { type: integer }
+              vendor: { type: string }
+              name: { type: string }
+              shared: { type: boolean }
+              vram_used_mib: { type: integer }
+              vram_total_mib: { type: integer }
     HomeModels:
       description: |
         Plain OpenAI-compatible backends supply an array of model IDs from
@@ -353,7 +366,11 @@ components:
               properties:
                 state: { const: up }
                 kind: { const: gateway }
+                host_memory:
+                  description: Host RAM and visible GPUs.
+                  $ref: '#/components/schemas/Memory'
                 memory:
+                  description: Router process memory.
                   $ref: '#/components/schemas/Memory'
         description: { type: string }
         homeExec: { type: boolean }
