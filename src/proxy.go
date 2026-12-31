@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -210,14 +211,26 @@ func (ps *ProxyServer) loadChatAssets(dir string) error {
 	}
 	ps.chatHTML = bytes.Replace(ps.chatHTML, []byte(`<meta name="pdf-integrity" content="">`),
 		[]byte(`<meta name="pdf-integrity" content="sha256-`+ps.chatAssetScriptHash+`">`), 1)
+	if voice, err := os.ReadFile(filepath.Join(dir, "voice.js")); err == nil {
+		assets["/chat/voice.js"] = chatAsset{contentType: "text/javascript; charset=utf-8", data: voice}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	ps.chatAssets = assets
 	return nil
 }
 
-func (ps *ProxyServer) chatScriptSrc() string {
+// Worklet modules have no integrity option. Allow only the static module
+// at the request host and reject any CSP syntax in the Host header.
+var chatAssetHost = regexp.MustCompile(`^([a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(:[0-9]+)?$`)
+
+func (ps *ProxyServer) chatScriptSrc(host string) string {
 	src := "'sha256-" + ps.chatScriptHash + "'"
 	if ps.chatAssetScriptHash != "" {
 		src += " 'sha256-" + ps.chatAssetScriptHash + "'"
+	}
+	if _, ok := ps.chatAssets["/chat/voice.js"]; ok && chatAssetHost.MatchString(host) {
+		src += " " + host + "/chat/voice.js"
 	}
 	return src
 }
@@ -251,7 +264,7 @@ func (ps *ProxyServer) handle(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Referrer-Policy", "no-referrer")
-			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src "+ps.chatScriptSrc()+"; style-src 'unsafe-inline'; connect-src 'self' https://api.duckduckgo.com https://api.gdeltproject.org https://hn.algolia.com https://en.wikipedia.org; img-src data: blob:; worker-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src "+ps.chatScriptSrc(r.Host)+"; style-src 'unsafe-inline'; connect-src 'self' https://api.duckduckgo.com https://api.gdeltproject.org https://hn.algolia.com https://en.wikipedia.org; img-src data: blob:; worker-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
 			w.Header().Set("Content-Length", strconv.Itoa(len(ps.chatHTML)))
 			if r.Method == http.MethodGet {
 				_, _ = w.Write(ps.chatHTML)
@@ -266,6 +279,9 @@ func (ps *ProxyServer) handle(w http.ResponseWriter, r *http.Request) {
 	// Security middleware: CORS preflight, client authentication, CSRF origin.
 	if ps.applyCORS(w, r) {
 		return
+	}
+	if r.URL.Path == realtimePath {
+		realtimeAuth(r)
 	}
 	if !ps.authenticate(w, r) {
 		return
@@ -284,6 +300,10 @@ func (ps *ProxyServer) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/v1/models" && r.Method == http.MethodGet {
 		ps.handleV1Models(w, r)
+		return
+	}
+	if r.URL.Path == realtimePath {
+		ps.handleRealtime(w, r)
 		return
 	}
 	ps.handleProxy(w, r)

@@ -65,6 +65,23 @@ Use the conversation icon to view or copy the whole chat as text, JSON, or
 YAML. This view includes messages and attachment details. Use a message's
 source icon to inspect the actual attachment data sent to the backend.
 
+## Live voice
+
+Select a model and click the waveform button beside **Attach files**.
+Allow microphone access over HTTPS or localhost. Speak normally, interrupt
+a reply by speaking again, or choose **Mute**. **End voice** or Escape
+stops capture and closes the session. Assistant captions appear when
+the backend sends them. The session starts without the text chat history
+and does not save audio or captions to that history.
+
+The backend needs [Realtime WebSocket](endpoints.md#realtime-websocket)
+support with `session.update`, 24 kHz mono PCM16 input and output, and
+server-side voice activity detection. The model picker marks models that
+advertise `realtime: true`, `capabilities.realtime: true` or a capabilities
+list containing `realtime`. An explicit false disables the button. When
+metadata is absent, you can still try connecting. Voice works independently
+of `ui.transcription_model`. Deploy `chat/assets/voice.js` with the chat UI.
+
 ## Speech to text in chat
 
 Set `ui.transcription_model` to a model ID such as

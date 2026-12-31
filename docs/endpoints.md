@@ -16,6 +16,26 @@ endpoints, including the SSE log stream and the JSON-RPC page reader.
 For protected endpoints, send your [client API key](api-keys.md) in the
 `Authorization: Bearer …` or `X-Api-Key` header.
 
+## Realtime WebSocket
+
+Connect to `wss://router.example/v1/realtime?model=studio%2Fvoice`
+with the same client authorization header as other inference requests.
+Use `ws://` for local HTTP testing. The initial HTTP/1.1 GET must request a
+WebSocket upgrade. Reverse proxies in front of the router must support it.
+If you override `server.forward_paths`, include `/v1/realtime` on each hop.
+
+The `model` query parameter selects the route. In the example, the
+`studio` node receives `model=voice`. Bare names use the default backend.
+Each router strips one prefix, applies its node credentials and increments
+the chain depth. Only the model query parameter is passed upstream. After
+the upgrade, both sides exchange WebSocket frames directly through the
+tunnel. The router does not rewrite models in events or convert protocols.
+
+The [built-in voice client](chat-ui.md#live-voice) sends the client key
+in a WebSocket subprotocol because browser code cannot set Authorization.
+Use HTTPS and avoid logging `Sec-WebSocket-Protocol` headers. The router
+checks the browser origin and consumes the credential before forwarding.
+
 ## Logs
 
 To expose `/trunk/v1/logs`, set `export_logs: true` in the [active topology](routing.md#configure-a-topology).

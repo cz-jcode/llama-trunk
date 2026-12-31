@@ -198,7 +198,7 @@ The quick start connects the router to one backend. These guides cover more adva
 | [Client API keys](docs/api-keys.md) | One token or a list, per-client access, revocation |
 | [LAN discovery and pairing](docs/discovery.md) | Advertise routers, `pair nodes`, token profiles, troubleshooting |
 | [API endpoints](docs/endpoints.md) | OpenAI-compatible routes, management endpoints, log streaming, and the [OpenAPI specification](docs/openapi.yaml) |
-| [Chat UI](docs/chat-ui.md) | Web tools, attachments, the request inspector, speech to text |
+| [Chat UI](docs/chat-ui.md) | Web tools, attachments, the request inspector, speech to text, [live voice](docs/chat-ui.md#live-voice) |
 
 ## Development
 
