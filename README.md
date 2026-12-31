@@ -166,6 +166,28 @@ Use an `exec` argument list for a native backend executable, for example
 the entire managed process tree when the router exits. Local process RAM
 and VRAM figures are unavailable on Windows.
 
+## Topology memory
+
+The chat topology and `/trunk/v1/topology` detect GPUs automatically.
+`node.host_memory` describes the host, `node.memory` the router process,
+and `memory` the home backend when available. Each `gpus` entry identifies
+one device. Missing measurements appear as a dash. Shared allocations
+are excluded from dedicated VRAM totals.
+
+- Linux combines NVIDIA (`nvidia-smi`), AMD Radeon (amdgpu sysfs), and
+  Intel Arc or integrated graphics (Xe or i915 DRM) on the same host.
+  Optional `lspci` supplies device names. AMD reports the VRAM pool,
+  including firmware-reserved memory on APUs. Intel needs access to its
+  render device and can hide global usage from unprivileged processes.
+  Process figures use NVIDIA compute accounting or available DRM client
+  counters. Linux RAM figures use proportional set size when available.
+- On Apple Silicon, macOS reports estimated host RAM usage and GPU
+  allocations from unified memory when IOGPU exposes them. GPU allocations
+  are host-wide. Process RAM uses RSS.
+
+Each router collects its own measurements. A remote plain OpenAI backend
+without topology data cannot report its host memory through this API.
+
 ## Documentation
 
 The quick start connects the router to one backend. These guides cover more advanced setups:

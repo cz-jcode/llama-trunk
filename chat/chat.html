@@ -190,7 +190,7 @@
     .topo-model::before { content:""; width:.35rem; height:.35rem; border-radius:50%; background:var(--muted); }
     .topo-model.loaded::before { background:var(--ok); }
     .topo-error { color:var(--danger); font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-left:1.05rem; }
-    .topo-mem { color:var(--muted); font-size:.72rem; }
+    .topo-mem { flex-basis:100%; color:var(--muted); font-size:.72rem; overflow-wrap:anywhere; white-space:pre-line; line-height:1.55; }
     .topo-empty { color:var(--muted); font-size:.72rem; margin:.1rem 0 .1rem 1.05rem; }
     .topo-empty.topo-down { color:var(--danger); }
     .legend { display:inline-flex; align-items:center; gap:.3rem; }
@@ -2650,16 +2650,37 @@
         node.append(addrSpan);
       }
       row.append(node);
-      const memInfo = info.memory || info.node?.memory;
-      if (memInfo?.vram_total_mib || memInfo?.ram_total_mib) {
+      function appendMemory(label, memory) {
+        if (!memory) return;
+        const parts = [];
+        function add(name, used, total) {
+          if (Number.isFinite(used) && Number.isFinite(total) && total > 0) {
+            parts.push(name + " " + (used / 1024).toFixed(1) + "/" + (total / 1024).toFixed(1) + " GiB");
+          }
+        }
+        add("RAM", memory.ram_used_mib, memory.ram_total_mib);
+        const gpus = Array.isArray(memory.gpus) ? memory.gpus.filter(gpu => Number.isInteger(gpu?.index)) : [];
+        if (gpus.length !== 1) add("VRAM", memory.vram_used_mib, memory.vram_total_mib);
+        const size = mib => mib < 1024 ? mib + " MiB" : (mib / 1024).toFixed(1) + " GiB";
+        const lines = [label, ...parts].join(" · ");
+        const devices = gpus.map(gpu => {
+          const vendor = String(gpu.vendor || "");
+          const name = String(gpu.name || "");
+          const model = name.startsWith(vendor) ? name : (vendor + " " + name).trim();
+          const used = Number.isFinite(gpu.vram_used_mib) ? size(gpu.vram_used_mib) : "—";
+          const total = gpu.vram_total_mib > 0 ? " / " + size(gpu.vram_total_mib) : "";
+          const kind = gpu.shared ? "shared" : "VRAM";
+          return "GPU " + gpu.index + " " + model + " · " + kind + " " + used + total;
+        });
+        if (!parts.length && !devices.length) return;
         const mem = document.createElement("span");
         mem.className = "topo-mem";
-        const parts = [];
-        if (memInfo.vram_total_mib) parts.push("VRAM " + (memInfo.vram_used_mib / 1024).toFixed(1) + "/" + (memInfo.vram_total_mib / 1024).toFixed(1) + " GiB");
-        if (memInfo.ram_total_mib) parts.push("RAM " + (memInfo.ram_used_mib / 1024).toFixed(1) + "/" + (memInfo.ram_total_mib / 1024).toFixed(1) + " GiB");
-        mem.textContent = parts.join(" \u00b7 ");
+        mem.textContent = [lines, ...devices].join("\n");
         row.append(mem);
       }
+      appendMemory("Host", info.node?.host_memory);
+      appendMemory("Backend", info.memory);
+      if (!info.node?.host_memory && !info.memory) appendMemory("Router", info.node?.memory);
       li.append(row);
       const models = info.default || [];
       if (models.length) {
