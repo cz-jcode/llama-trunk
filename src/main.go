@@ -12,7 +12,7 @@ import (
 
 // version is stamped at release via -X main.version (see .goreleaser.yaml);
 // the literal is the fallback for plain `go build`.
-var version = "0.1.0"
+var version = "dev"
 
 func main() {
 	runExecChild()
