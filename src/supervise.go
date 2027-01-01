@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -57,6 +60,9 @@ var retryDelay = 2 * time.Second
 // run owns one exec target: spawn, wait, restart on exit while retries remain.
 func (s *Supervisor) run(t execTarget) {
 	prefix := "[" + t.label + "] "
+	if killStaleExec(t) {
+		s.logger.Printf("%skilled leftover exec from a previous run", prefix)
+	}
 	for {
 		s.mu.Lock()
 		if s.stopped {
@@ -69,11 +75,13 @@ func (s *Supervisor) run(t execTarget) {
 			p.label = t.label
 			p.done = make(chan struct{})
 			s.procs = append(s.procs, p)
+			writeExecPid(t.label, p.cmd.Process.Pid)
 		}
 		s.mu.Unlock()
 		if err == nil {
 			s.logger.Printf("%sstarted pid=%d", prefix, p.cmd.Process.Pid)
 			err = p.cmd.Wait()
+			removeExecPid(t.label)
 			if p.release != nil {
 				p.release()
 			}
@@ -253,4 +261,27 @@ func (s *Supervisor) StreamLogs(w http.ResponseWriter, r *http.Request) {
 			send(lines)
 		}
 	}
+}
+
+// execPidFile is the path tracking one label's exec process. It lets a later
+// router run kill a backend orphaned by a run that died without stopping it.
+func execPidFile(label string) string {
+	safe := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
+			return r
+		}
+		return '_'
+	}, label)
+	return filepath.Join(".run", "exec-"+safe+".pid")
+}
+
+func writeExecPid(label string, pid int) {
+	if err := os.MkdirAll(".run", 0o755); err != nil {
+		return
+	}
+	_ = os.WriteFile(execPidFile(label), []byte(strconv.Itoa(pid)), 0o644)
+}
+
+func removeExecPid(label string) {
+	_ = os.Remove(execPidFile(label))
 }
