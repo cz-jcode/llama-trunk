@@ -94,7 +94,9 @@ func (ps *ProxyServer) handleUISession(w http.ResponseWriter, r *http.Request) {
 		Value:    sid,
 		Path:     nodeUIPrefix,
 		HttpOnly: true,
-		Secure:   r.TLS != nil, // plaintext LAN deployments keep working
+		// The node-UI tab needs TLS; a plaintext LAN deployment simply has
+		// no node-UI tab (the cookie would be refused).
+		Secure:   true,
 		SameSite: http.SameSiteLaxMode,
 	})
 	w.WriteHeader(http.StatusNoContent)

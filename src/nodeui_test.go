@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -227,6 +228,9 @@ func TestNodeLogsBridgeAndFlags(t *testing.T) {
 }
 
 func TestNodeLogsExecStream(t *testing.T) {
+	if _, err := exec.LookPath("/bin/sh"); err != nil {
+		t.Skip("/bin/sh unavailable")
+	}
 	cfg, _, _ := baseCfg(t)
 	cfg.Nodes[0].Exec = ExecSpec{Args: []string{"/bin/sh", "-c", "echo hello-node-logs; sleep 30"}}
 	ps := newTestProxy(t, cfg)
