@@ -1613,7 +1613,14 @@
       renderModelTree();
       closeModelPop();
     }
-    function renderModelPick() { $("modelPick").textContent = $("model").value || "–"; }
+    function renderModelPick() {
+      const picker = $("modelPick");
+      const empty = !$("model").options.length;
+      picker.textContent = empty ? t("modelsEmpty") : $("model").value;
+      picker.disabled = empty;
+      $("modelState").hidden = empty;
+      if (empty) closeModelPop();
+    }
     function positionModelPop() {
       const pop = $("modelPop");
       const rect = $("modelPick").getBoundingClientRect();
@@ -2561,7 +2568,7 @@
         $("model").value = models.includes(preferred) ? preferred : models[0] || "";
         renderModelPick();
         applyThinkingToModel();
-        status(models.length ? t("modelCount", { n: models.length }) : t("modelsEmpty"));
+        status(models.length ? t("modelCount", { n: models.length }) : "");
         renderModelState();
       } catch (error) { status(t("modelsFailed", { msg: error.message })); }
     }
