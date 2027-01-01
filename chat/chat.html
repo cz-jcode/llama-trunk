@@ -410,6 +410,9 @@
     <label for="voiceSensitivity"><span>Voice sensitivity</span>: <span id="voiceSensitivityValue">50</span></label>
     <input id="voiceSensitivity" type="range" min="0" max="100" step="1" value="50">
     <div class="hint">How readily the microphone reacts to your voice in voice chat: ending dictation and interrupting replies. A question's transcription is never interrupted by this setting.</div>
+    <label for="questionPause"><span>Question pause</span>: <span id="questionPauseValue">1100</span> ms</label>
+    <input id="questionPause" type="range" min="400" max="3000" step="100" value="1100">
+    <div class="hint">Silence that ends a spoken question. Shorter separates follow-up questions sooner; longer keeps thinking pauses inside one question.</div>
     <div class="row" style="margin-top:1rem">
       <button id="exportChat" class="grow">Export chat</button>
       <button id="clearChats" class="grow">Delete all chats</button>
@@ -1357,7 +1360,7 @@
             recorder.stop();
             setState("busy", "Finishing recording…");
           };
-          const pause = turn && meter ? Number(speech.dataset.silenceMs) : 0;
+          const pause = turn && meter ? (Number($("questionPause").value) || Number(speech.dataset.silenceMs)) : 0;
           const vad = pause > 0 ? detectEndOfSpeech(pause, stopRecording) : null;
           meter?.start(stream, (now, db) => {
             if (voice) voice.active = db > -60 + voiceMargin();
@@ -1390,6 +1393,7 @@
         stallGuard: $("stallGuard").checked,
         stallSeconds: $("stallSeconds").value,
         voiceSensitivity: $("voiceSensitivity").value,
+        questionPause: $("questionPause").value,
       }));
     }
     function loadSettings() {
@@ -1404,11 +1408,13 @@
         $("stallGuard").checked = Boolean(settings.stallGuard);
         if (settings.stallSeconds) $("stallSeconds").value = settings.stallSeconds;
         if (settings.voiceSensitivity) $("voiceSensitivity").value = settings.voiceSensitivity;
+        $("questionPause").value = settings.questionPause || speech.dataset.silenceMs || 1100;
         if (settings.thinking) { $("thinkingSetting").value = settings.thinking; $("thinking").value = settings.thinking; }
         if (settings.model) $("model").dataset.preferred = settings.model;
       } catch {}
       $("temperatureValue").textContent = $("temperature").value;
       $("voiceSensitivityValue").textContent = $("voiceSensitivity").value;
+      $("questionPauseValue").textContent = $("questionPause").value;
       updatePageReaderSetting();
     }
     function applyThinkingToModel() {
@@ -3164,6 +3170,7 @@
     $("systemPrompt").onchange = saveSettings;
     $("temperature").oninput = () => { $("temperatureValue").textContent = $("temperature").value; saveSettings(); };
     $("voiceSensitivity").oninput = () => { $("voiceSensitivityValue").textContent = $("voiceSensitivity").value; saveSettings(); };
+    $("questionPause").oninput = () => { $("questionPauseValue").textContent = $("questionPause").value; saveSettings(); };
     $("thinkingSetting").onchange = () => {
       thinkingByModel[$("model").value] = $("thinkingSetting").value;
       $("thinking").value = $("thinkingSetting").value;
