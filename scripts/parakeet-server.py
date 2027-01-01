@@ -2,7 +2,7 @@
 
 import argparse
 import shutil
-import subprocess
+import subprocess  # nosec B404
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +19,7 @@ MAX_SECONDS = 400
 
 
 def decode(data):
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B603
         [
             "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "pipe",
             "-i", "pipe:0", "-map", "0:a:0", "-t", str(MAX_SECONDS),
