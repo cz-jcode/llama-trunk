@@ -128,15 +128,16 @@
     #voiceCaption { max-height:30vh; overflow:auto; overflow-wrap:anywhere; }
     #voiceEnd { color:var(--danger); }
     .composer-button svg { display:block; }
-    #attach, #transcribeFile:not([hidden]) { display:flex; align-items:center; gap:.35rem; width:auto; padding:0 .55rem; border-radius:999px; font-size:.8rem; white-space:nowrap; }
     #send { background:var(--text); color:var(--bg); border-color:var(--text); }
     #send:hover { background:#333; border-color:#333; }
     #stop { color:var(--text); border-color:var(--border); }
     #spokenTurn[aria-pressed="true"], #recordAudio[aria-pressed="true"] { color:var(--danger); background:#fef2f2; border-color:#fecaca; }
-    #voice:not([hidden]), #spokenTurn:not([hidden]), #sendVoice:not([hidden]) { display:flex; gap:.3rem; padding:0 .6rem; width:auto; border-radius:999px; font-size:.8rem; }
-    #recordAudio .record-stop-icon, #recordAudio[aria-pressed="true"] .record-icon { display:none; }
-    #recordAudio[aria-pressed="true"] .record-stop-icon { display:block; }
-    .transcription-status { display:flex; align-items:center; gap:.45rem; color:#52525b; font-size:.75rem; padding:0 .55rem; }
+    #voice:not([hidden]), #sendVoice:not([hidden]) { display:flex; gap:.3rem; padding:0 .6rem; width:auto; border-radius:999px; font-size:.8rem; }
+    .composer-button .record-stop-icon, .composer-button[aria-pressed="true"] .record-icon { display:none; }
+    .composer-button[aria-pressed="true"] .record-stop-icon { display:block; }
+    .transcription-status { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; color:#52525b; font-size:.75rem; padding:0 .55rem; }
+    #liveSpeechSelect { width:auto; max-width:100%; margin-top:.3rem; padding:.3rem .5rem; border-radius:1rem; font-size:.8rem; }
+    #transcriptionStatus { overflow-wrap:anywhere; }
     #transcriptionStatus:not(:empty) { padding-top:.3rem; }
     #microphoneMeter { flex:none; width:60px; height:15px; margin-top:.3rem; opacity:.6; }
     .bottombar { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; margin-top:.45rem; }
@@ -246,10 +247,6 @@
       body.sidebar-hidden aside { width:260px; }
       .messages { padding:1.25rem .75rem .75rem; }
     }
-    @media (max-width:480px) {
-      #transcribeFile:not([hidden]) { display:grid; width:2.4rem; padding:0; border-radius:50%; }
-      #transcribeFile span { display:none; }
-    }
   </style>
   <meta name="pdf-integrity" content="">
   <meta name="trunk-page-reader" content="off">
@@ -288,22 +285,22 @@
                 <input id="fileInput" type="file" multiple hidden>
                 <textarea id="input" aria-label="Message" placeholder="Write a message… You can paste an image from the clipboard."></textarea>
                 <div class="composer-tools">
-                  <button id="attach" class="composer-button" type="button" title="Attach files (Alt+A)" aria-keyshortcuts="Alt+A"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Attach files</button>
+                  <button id="attach" class="composer-button" type="button" title="Attach files (Alt+A)" aria-label="Attach files" aria-keyshortcuts="Alt+A"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
                   <button id="voice" class="composer-button" type="button" title="Direct Realtime session with the selected model" aria-haspopup="dialog" hidden disabled>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg>
                     <span>Model · Realtime</span>
                   </button>
                   <span id="transcriptionControls" hidden>
                     <input id="audioFile" type="file" accept="audio/*,.webm,.mp4" hidden>
-                    <button id="transcribeFile" class="composer-button" type="button" title="Upload an audio file to transcribe (Alt+U)" aria-label="Upload audio" aria-keyshortcuts="Alt+U"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zm0 0v5h5M8.5 14h1.75l1.5-2.5 1.5 5 1.25-2.5h1"/></svg><span>Upload audio</span></button>
+                    <button id="transcribeFile" class="composer-button" type="button" title="Upload audio for transcription (Alt+U)" aria-label="Upload audio" aria-keyshortcuts="Alt+U"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zm0 0v5h5M8.5 14h1.75l1.5-2.5 1.5 5 1.25-2.5h1"/></svg></button>
                     <button id="recordAudio" class="composer-button" type="button" title="Dictate into the message (Alt+M)" aria-label="Dictate into the message" aria-keyshortcuts="Alt+M" aria-pressed="false" hidden>
                       <svg class="record-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg>
                       <svg class="record-stop-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
                     </button>
                   </span>
-                  <button id="spokenTurn" class="composer-button" type="button" aria-pressed="false" title="Record a question and hear the reply" hidden>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>
-                    <span id="spokenLabel">Voice chat</span>
+                  <button id="spokenTurn" class="composer-button" type="button" aria-pressed="false" aria-label="Voice chat" title="Start voice chat" hidden>
+                    <svg class="record-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-6l-5 3v-3.1A5 5 0 0 1 2 14V8a5 5 0 0 1 5-5Z"/><path d="M6 10v2m3-4v6m3-8v10m3-7v4m3-3v2"/></svg>
+                    <svg class="record-stop-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
                   </button>
                   <button id="sendVoice" type="button" class="composer-button" title="Finish this question now" hidden>Send voice</button>
                 </div>
@@ -313,6 +310,7 @@
                 </div>
               </form>
               <div class="transcription-status">
+                <select id="liveSpeechSelect" aria-label="Speech model and voice" hidden></select>
                 <span id="transcriptionStatus" role="status"></span>
                 <canvas id="microphoneMeter" width="120" height="30" aria-hidden="true" hidden></canvas>
               </div>
@@ -408,12 +406,16 @@
     <div id="webPagesHint" class="hint" hidden></div>
     <div class="hint">A model with tool calling can send search queries to the enabled providers from your browser.</div>
     <label class="remember"><input id="stallGuard" type="checkbox"> <span>Stall guard — offer a nudge after</span> <input id="stallSeconds" type="number" min="5" max="600" step="5" value="30" style="width:4.5rem"> <span>s without output</span></label>
+    <div id="speechChoice" hidden>
+      <label for="speechSelect">Speech model and voice</label>
+      <select id="speechSelect"></select>
+    </div>
     <label for="voiceSensitivity"><span>Voice sensitivity</span>: <span id="voiceSensitivityValue">50</span></label>
     <input id="voiceSensitivity" type="range" min="0" max="100" step="1" value="50">
-    <div class="hint">How readily the microphone reacts to your voice in voice chat: ending dictation and interrupting replies. A question's transcription is never interrupted by this setting.</div>
-    <label for="questionPause"><span>Question pause</span>: <span id="questionPauseValue">1100</span> ms</label>
-    <input id="questionPause" type="range" min="400" max="3000" step="100" value="1100">
-    <div class="hint">Silence that ends a spoken question. Shorter separates follow-up questions sooner; longer keeps thinking pauses inside one question.</div>
+    <div class="hint">How readily the microphone reacts to your voice in voice chat: detecting questions and interrupting replies. A question's transcription is never interrupted by this setting.</div>
+    <label for="questionPause">Question pause (ms)</label>
+    <input id="questionPause" type="number" min="0" step="1" value="1200">
+    <div class="hint">Use 0 for manual sending. Longer pauses give you more time to think.</div>
     <div class="row" style="margin-top:1rem">
       <button id="exportChat" class="grow">Export chat</button>
       <button id="clearChats" class="grow">Delete all chats</button>
@@ -651,6 +653,19 @@
     }
     function apiUrl(path) { return baseUrl() + path; }
     function status(text) { $("status").textContent = text || ""; }
+    // Some voices prepend half a second of silence. Leave 50 ms before
+    // the first audible sample to preserve soft consonants.
+    function speechOffset(buffer) {
+      let first = Math.min(buffer.length, buffer.sampleRate);
+      for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+        const samples = buffer.getChannelData(channel);
+        for (let i = 0; i < first; i++) {
+          if (Math.abs(samples[i]) > 0.001) { first = i; break; }
+        }
+      }
+      return first === buffer.length ? 0 : Math.max(0, first / buffer.sampleRate - 0.05);
+    }
+
     // Detection margin above the noise floor, set in the settings panel:
     // higher sensitivity means a smaller margin.
     function voiceMargin() {
@@ -658,7 +673,7 @@
       return 20 - (s / 100) * 16;
     }
     // Count observed quiet frames only. A suspended tab is not evidence of silence.
-    function detectEndOfSpeech(pauseMs, finish) {
+    function detectEndOfSpeech(pauseMs, finish, onSpeech, onPause) {
       let last, loudMs = 0, quietMs = 0, speaking = false, done = false;
       let floor = -60;
       return (now, db) => {
@@ -670,13 +685,17 @@
         if (db >= threshold - (speaking ? 4 : 0)) {
           loudMs += elapsed;
           quietMs = 0;
-          if (loudMs >= 180) speaking = true;
+          if (speaking || loudMs >= 180) {
+            speaking = true;
+            onSpeech?.();
+          }
         } else {
           floor += (Math.max(-80, db) - floor) * 0.1;
           loudMs = 0;
           if (!speaking) return;
           quietMs += elapsed;
-          if (quietMs >= pauseMs) {
+          if (quietMs >= 300) onPause?.();
+          if (pauseMs > 0 && quietMs >= pauseMs) {
             done = true;
             finish();
           }
@@ -735,79 +754,169 @@
       };
     }
 
-    // Transcribe recorded speech while the user is still talking: send chunks
-    // with a small overlap while speech is detected, dedupe the joins, and
-    // finalize with the tail only.
-    function createLiveTranscriber(model, onPreview, voice) {
-      const parts = []; // { blob, ms }
-      const words = [];
-      const overlapMs = 500;
+    // MediaRecorder chunks can depend on earlier container headers. Build
+    // standalone preview files from the worklet's mono PCM16 samples instead.
+    function previewWave(parts, rate, name) {
+      const size = parts.reduce((sum, part) => sum + part.byteLength, 0);
+      const header = new DataView(new ArrayBuffer(44));
+      header.setUint32(0, 0x52494646); // RIFF
+      header.setUint32(4, 36 + size, true);
+      header.setUint32(8, 0x57415645); // WAVE
+      header.setUint32(12, 0x666d7420); // fmt
+      header.setUint32(16, 16, true);
+      header.setUint16(20, 1, true);
+      header.setUint16(22, 1, true);
+      header.setUint32(24, rate, true);
+      header.setUint32(28, rate * 2, true);
+      header.setUint16(32, 2, true);
+      header.setUint16(34, 16, true);
+      header.setUint32(36, 0x64617461); // data
+      header.setUint32(40, size, true);
+      return new File([header, ...parts], name, { type: "audio/wav" });
+    }
+
+    async function requestTranscript(model, file, signal) {
+      const form = new FormData();
+      form.append("model", model);
+      form.append("file", file);
+      form.append("response_format", "json");
+      const apiKey = token();
+      const response = await fetch("/v1/audio/transcriptions", {
+        method: "POST",
+        headers: apiKey ? { "Authorization": "Bearer " + apiKey } : {},
+        body: form, signal,
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        const detail = typeof body?.error === "string" ? body.error : body?.error?.message;
+        throw new Error("HTTP " + response.status + (typeof detail === "string" ? ": " + detail.slice(0, 180) : ""));
+      }
+      const result = await response.json();
+      return typeof result?.text === "string" ? result.text.trim() : "";
+    }
+
+    // Accept only an unambiguous suffix/prefix match. Keep the newer
+    // punctuation and never guess how many repeated words to discard.
+    function joinTranscript(previous, tail) {
+      const left = previous.split(/\s+/), right = tail.split(/\s+/);
+      const key = word => word.toLowerCase().replace(/^\p{P}+|\p{P}+$/gu, "");
+      const a = left.slice(-24).map(key), b = right.slice(0, 24).map(key);
+      let match = 0;
+      for (let n = 3; n <= Math.min(a.length, b.length); n++) {
+        if (!a.slice(-n).every((word, i) => word && word === b[i])) continue;
+        if (match) return "";
+        match = n;
+      }
+      return match ? [...left.slice(0, -1), ...right.slice(match - 1)].join(" ") : "";
+    }
+
+    function createLiveTranscriber(turn, model, onPreview) {
+      const { audio, stream } = turn;
       const controller = new AbortController();
-      let totalMs = 0, sentMs = 0, timer = null, pending = null, failed = false, done = false;
+      const { signal } = controller;
+      const parts = [];
+      const rate = audio.sampleRate;
+      let source, capture, samples = 0, next, lastSpeech, pending, paused, stopped = false;
+      let committed = "", start = 0, preview, first = true;
+      function disconnect() {
+        stopped = true;
+        source?.disconnect();
+        capture?.disconnect();
+        capture?.port.close();
+      }
+      function abort() {
+        if (signal.aborted) return;
+        controller.abort();
+        if (!stopped) disconnect();
+      }
 
-      function slice(fromMs, toMs) {
-        const list = [];
-        let at = 0;
-        for (const part of parts) {
-          const start = Math.max(fromMs, at), end = Math.min(toMs, at + part.ms);
-          if (end > start) list.push(part.blob.slice(start - at, end - at));
-          at += part.ms;
+      // Each worklet block contains the same number of mono PCM16 samples.
+      function blocks(seconds) {
+        return Math.ceil(seconds * rate / (parts[0].byteLength / 2));
+      }
+      async function recognize(end, final) {
+        const name = final ? "phrase.wav" : "preview.wav";
+        const read = from => requestTranscript(model, previewWave(parts.slice(from, end), rate, name), signal);
+        const canJoin = preview && preview.end - start >= blocks(5);
+        const from = canJoin ? preview.end - blocks(3) : start;
+        if (!final && end - from > blocks(8)) {
+          const recent = await read(end - blocks(8));
+          if (!stopped && recent) onPreview(recent);
+          return;
         }
-        return new Blob(list, { type: parts[0]?.blob.type || "audio/webm" });
-      }
-
-      async function send(fromMs, toMs) {
-        const form = new FormData();
-        form.append("model", model);
-        form.append("file", slice(fromMs, toMs), "live.webm");
-        form.append("response_format", "json");
-        const apiKey = token();
-        const response = await fetch("/v1/audio/transcriptions", {
-          method: "POST",
-          headers: apiKey ? { "Authorization": "Bearer " + apiKey } : {},
-          body: form, signal: controller.signal,
-        });
-        if (!response.ok) throw new Error("HTTP " + response.status);
-        const result = await response.json();
-        return typeof result?.text === "string" ? result.text.trim() : "";
-      }
-
-      function append(text) {
-        const incoming = text.split(/\s+/).filter(Boolean);
-        let drop = 0;
-        for (let k = Math.min(incoming.length, words.length, 8); k >= 1; k -= 1) {
-          if (incoming.slice(0, k).join(" ").toLowerCase() === words.slice(-k).join(" ").toLowerCase()) { drop = k; break; }
+        let text = await read(from);
+        if (canJoin && !signal.aborted) {
+          text = joinTranscript(preview.text, text);
+          // Earlier phrases were sealed at quiet boundaries. Only retry
+          // this phrase if the overlap cannot be aligned with confidence.
+          if (!text && final) text = await read(start);
         }
-        const rest = incoming.slice(drop);
-        if (rest.length) { words.push(...rest); onPreview?.(words.join(" ")); }
+        if (signal.aborted) return;
+        if (final) {
+          if (!text) { abort(); return; }
+          committed = [committed, text].filter(Boolean).join(" ");
+          start = end;
+          preview = null;
+        } else {
+          preview = text ? { text, end } : null;
+        }
+        if (!stopped && text) onPreview(final ? committed : text);
       }
-
-      function pump() {
-        if (done || pending || failed) return;
-        // Only send while speech is detected, and start quickly once it is.
-        if (!voice?.active || totalMs - sentMs < 600) { timer = setTimeout(pump, 250); return; }
-        pending = send(Math.max(0, sentMs - overlapMs), totalMs)
-          .then(text => { if (text) append(text); sentMs = totalMs; })
-          .catch(() => { failed = true; })
-          .finally(() => { pending = null; if (!done && !failed) timer = setTimeout(pump, 300); });
+      function enqueue(final) {
+        const end = parts.length;
+        const job = Promise.resolve(pending).then(() => {
+          if (!signal.aborted) return recognize(end, final);
+        }).catch(abort);
+        pending = job;
+        job.finally(() => { if (pending === job) pending = null; });
+        return job;
       }
-
+      function pause() {
+        if (paused || stopped || !parts.length || lastSpeech === undefined) return;
+        paused = enqueue(true);
+        next = undefined;
+      }
+      async function startCapture() {
+        if (!audio.audioWorklet) return;
+        await (turn.worklet ??= audio.audioWorklet.addModule("/chat/voice.js"));
+        if (stopped) return;
+        capture = new AudioWorkletNode(audio, "voice-capture");
+        capture.onprocessorerror = abort;
+        capture.port.onmessage = ({ data }) => {
+          if (stopped) return;
+          parts.push(data);
+          samples += data.byteLength / 2;
+          if (samples * 2 + 44 > 25_000_000) { abort(); return; }
+          if (next === undefined || pending || samples < next) return;
+          if (!first && samples - lastSpeech > 0.2 * rate) return;
+          first = false;
+          next = samples + 1.5 * rate;
+          // Leave capacity for the next phrase on slow, serial backends.
+          enqueue(false).then(() => {
+            if (next !== undefined) next = Math.max(next, samples + 0.9 * rate);
+          });
+        };
+        source = audio.createMediaStreamSource(stream);
+        source.connect(capture).connect(audio.destination);
+      }
+      void startCapture().catch(abort);
       return {
-        add(blob, ms) { if (!done && blob.size) { parts.push({ blob, ms }); totalMs += ms; pump(); } },
-        // Returns the streamed text, "" when nothing was heard, or null when
-        // streaming failed and the caller should fall back to the full file.
-        async finalize() {
-          done = true;
-          clearTimeout(timer);
-          if (pending) { try { await pending; } catch { /* failed already */ } }
-          if (!failed && sentMs < totalMs - 400) {
-            try { const text = await send(Math.max(0, sentMs - overlapMs), totalMs); if (text) append(text); }
-            catch { failed = true; }
-          }
-          if (words.length) return words.join(" ");
-          return failed ? null : "";
+        abort, pause,
+        speech() {
+          if (stopped) return;
+          if (!parts.length) { abort(); return; }
+          paused = null;
+          next ??= samples + 0.62 * rate;
+          lastSpeech = samples;
         },
-        abort() { done = true; clearTimeout(timer); controller.abort(); },
+        async finish() {
+          if (!stopped) disconnect();
+          // Manual submission mid-word needs the complete MediaRecorder
+          // file, including its last buffered samples.
+          if (!paused) { abort(); return ""; }
+          await paused;
+          return signal.aborted ? "" : committed;
+        },
       };
     }
 
@@ -850,6 +959,7 @@
               for (const sample of samples) sum += sample * sample;
               const decibels = 10 * Math.log10(sum / samples.length);
               onLevel?.(now, decibels);
+              if (!source) return;
               levels.shift();
               levels.push(Math.min(1, Math.max(0, (decibels + 55) / 40)));
               drawing.clearRect(0, 0, width, height);
@@ -871,8 +981,54 @@
     // Voice sessions run independently of the text history. The server owns
     // turn detection and cancels generation when speech interrupts a reply.
     const voiceInstructions = "This is a spoken conversation. Reply naturally in the user's language, usually in one to three short sentences. Avoid Markdown and long lists. Give more detail when asked.";
+    function chatInstructions(prompt, speaker) {
+      if (!speaker) return prompt;
+      const voice = {
+        model: speaker.content,
+        voice: speaker.dataset.voice || "default",
+        description: speaker.dataset.description || undefined,
+      };
+      return [prompt, voiceInstructions,
+        "Your reply will be read aloud using this voice: " + JSON.stringify(voice) +
+        ". Only mention the voice if asked."].filter(Boolean).join("\n\n");
+    }
     const voicePanel = $("voicePanel");
-    const speech = document.querySelector('meta[name="speech-model"]');
+    const speechChoices = new Map();
+    for (const meta of document.querySelectorAll('meta[name="speech-model"]')) {
+      const key = JSON.stringify([meta.content, meta.dataset.voice]);
+      speechChoices.set(key, meta);
+    }
+    const speechSelect = $("speechSelect");
+    const liveSpeechSelect = $("liveSpeechSelect");
+    const speechSelectors = [speechSelect, liveSpeechSelect];
+    let speech;
+    function selectSpeech(key) {
+      speech = speechChoices.get(key);
+      for (const select of speechSelectors) {
+        select.value = key;
+        select.title = speech.content;
+      }
+    }
+    for (const select of speechSelectors) {
+      const groups = new Map();
+      for (const [key, meta] of speechChoices) {
+        if (!groups.has(meta.content)) {
+          const group = document.createElement("optgroup");
+          group.label = meta.content;
+          groups.set(meta.content, group);
+          select.append(group);
+        }
+        const label = [meta.dataset.voice || meta.content, meta.dataset.description].filter(Boolean).join(" · ");
+        groups.get(meta.content).append(new Option(label, key));
+      }
+      select.onchange = () => {
+        selectSpeech(select.value);
+        updateVoiceButton();
+        saveSettings();
+      };
+    }
+    $("speechChoice").hidden = speechChoices.size < 2;
+    selectSpeech(speechSelect.value);
     function modelDetails(model) {
       const caps = model.capabilities;
       const realtime = (model.realtime ?? caps?.realtime ??
@@ -885,7 +1041,8 @@
       $("voice").hidden = !native;
       $("voice").disabled = !native || $("recordAudio").disabled ||
         $("recordAudio").getAttribute("aria-pressed") === "true";
-      $("spokenTurn").title = [document.body.dataset.transcriptionModel, selected, speech.content].join(" → ");
+      const route = [document.body.dataset.transcriptionModel, selected || "LLM", speech.content].join(" → ");
+      $("spokenTurn").title = spokenTurn ? "End voice chat (Esc)" : "Start voice chat via trunk · " + route;
     }
     $("voice").onclick = async () => {
       const model = $("model").value;
@@ -1077,17 +1234,14 @@
           .find(([type]) => MediaRecorder.isTypeSupported(type));
       record.hidden = !format;
       spoken.hidden = !speech.content || !format || !window.AudioContext;
-      const stt = /whisper/i.test(model) ? "Whisper" : "STT";
-      const tts = /piper/i.test(speech.content) ? "Piper" : "TTS";
-      const route = "Via trunk · " + stt + " → LLM → " + tts;
-      $("spokenLabel").textContent = route;
+      updateVoiceButton();
 
       function setState(state, text) {
         upload.disabled = state !== "idle";
         record.disabled = state === "busy" || !!spokenTurn;
         spoken.disabled = !spokenTurn && state !== "idle";
         spoken.setAttribute("aria-pressed", String(!!spokenTurn));
-        $("spokenLabel").textContent = spokenTurn ? "End voice" : route;
+        liveSpeechSelect.hidden = !spokenTurn || speechChoices.size < 2;
         $("sendVoice").hidden = !spokenTurn || state !== "recording";
         record.title = state === "recording" ? "Stop and transcribe (Alt+M)" : "Dictate into the message (Alt+M)";
         record.setAttribute("aria-pressed", String(!spokenTurn && state === "recording"));
@@ -1102,9 +1256,10 @@
         let tail = Promise.resolve(), failure = null;
 
         async function playSentence(text) {
+          const speaker = speech;
           const response = await fetch("/v1/audio/speech", {
             method: "POST", headers: headers(), signal,
-            body: JSON.stringify({ model: speech.content, voice: speech.dataset.voice || "default",
+            body: JSON.stringify({ model: speaker.content, voice: speaker.dataset.voice || "default",
               input: text, response_format: "wav" }),
           });
           if (!response.ok) throw new Error("Speech synthesis returned HTTP " + response.status);
@@ -1117,17 +1272,20 @@
           await new Promise(resolve => {
             const done = () => {
               signal.removeEventListener("abort", done);
+              if (signal.aborted) source.stop();
+              source.disconnect();
               resolve();
             };
             source.onended = done;
             signal.addEventListener("abort", done, { once: true });
-            source.start();
+            source.start(0, speechOffset(buffer));
           });
         }
 
         function pump() {
           tail = tail.then(async () => {
             while (queue.length && !failure) {
+              signal.throwIfAborted();
               await playSentence(queue.shift());
               signal.throwIfAborted();
             }
@@ -1184,44 +1342,18 @@
         }
         // A newer question or an interruption invalidates this transcription.
         let seq = null;
-        const live = turn?.live || null;
-        if (turn) { turn.live = null; turn.questionSeq = (turn.questionSeq || 0) + 1; seq = turn.questionSeq; }
+        if (turn) { turn.questionSeq = (turn.questionSeq || 0) + 1; seq = turn.questionSeq; }
         setState("busy", "Transcribing audio…");
         const startedAt = performance.now();
         const progress = setInterval(() => {
           message.textContent = "Transcribing audio… " + Math.floor((performance.now() - startedAt) / 1000) + " s";
         }, 1000);
         try {
-          // Speech streamed while recording is already transcribed; only send
-          // the file itself when streaming failed or heard nothing.
-          let text = "";
-          let streamed = false;
-          if (live) {
-            const result = await live.finalize();
-            clearInterval(progress);
-            if (turn !== spokenTurn || turn.questionSeq !== seq) return;
-            if (result) { text = result; streamed = true; }
-          }
-          if (!streamed) {
-            const form = new FormData();
-            form.append("model", model);
-            form.append("file", file);
-            form.append("response_format", "json");
-            const apiKey = token();
-            const response = await fetch("/v1/audio/transcriptions", {
-              method: "POST",
-              headers: apiKey ? { "Authorization": "Bearer " + apiKey } : {},
-              body: form, signal: turn?.controller.signal,
-            });
-            if (!response.ok) {
-              const body = await response.json().catch(() => null);
-              const detail = typeof body?.error === "string" ? body.error : body?.error?.message;
-              throw new Error("HTTP " + response.status + (typeof detail === "string" ? ": " + detail.slice(0, 180) : ""));
-            }
-            const result = await response.json();
-            text = typeof result?.text === "string" ? result.text.trim() : "";
-            clearInterval(progress);
-          }
+          const ready = await turn?.live?.finish();
+          if (turn && turn !== spokenTurn) return;
+          if (turn) turn.live = null;
+          const text = ready || await requestTranscript(model, file, turn?.controller.signal);
+          clearInterval(progress);
           if (turn) {
             if (turn !== spokenTurn || turn.questionSeq !== seq) return;
             if (!text) { listenAgain(turn); return; }
@@ -1280,6 +1412,7 @@
         if (spokenTurn) { cancelSpokenTurn(); return; }
         if (!token()) { openSettings(); return; }
         if (!$("model").value) { status(t("modelFirst")); return; }
+        stopTts();
         const turn = { chatID: currentId, model: $("model").value, controller: new AbortController(), audio: new AudioContext() };
         spokenTurn = turn;
         turn.controller.signal.addEventListener("abort", () => {
@@ -1314,13 +1447,11 @@
           const recorder = new MediaRecorder(stream, { mimeType });
           const chunks = [];
           let size = 0, send = false, failure = "";
-          let live = null, recStartedAt = 0, prevMs = 0;
-          const voice = { active: false };
+          let live;
           if (turn) {
-            turn.live?.abort();
-            live = createLiveTranscriber(model, text => {
+            live = createLiveTranscriber(turn, model, text => {
               if (turn === spokenTurn) message.textContent = "Hearing: " + text.slice(-90);
-            }, voice);
+            });
             turn.live = live;
           }
           recorder.ondataavailable = ({ data }) => {
@@ -1330,18 +1461,13 @@
               if (recorder.state === "recording") recorder.stop();
             } else if (data.size) {
               chunks.push(data);
-              if (live) {
-                const ms = Math.max(0, Math.round(performance.now() - recStartedAt));
-                live.add(data, Math.max(0, ms - prevMs));
-                prevMs = ms;
-              }
             }
           };
           recorder.onerror = () => { failure = "The microphone recording failed."; };
           recorder.onstop = () => {
             if (turn && turn !== spokenTurn) return;
             stopRecording = null;
-            meter?.stop();
+            if (!turn || !send) meter?.stop();
             // The barge-in guard is armed later, only once a reply is about to
             // be generated; arming it here would let noise discard this very
             // question's transcription.
@@ -1353,20 +1479,16 @@
             }
             void transcribe(new File(chunks, "recording." + extension, { type: mimeType }), chatID, turn);
           };
-          recStartedAt = performance.now();
           recorder.start(1000);
           stopRecording = () => {
             if (recorder.state !== "recording") return;
+            if (turn) meter?.stop();
             send = true;
             recorder.stop();
             setState("busy", "Finishing recording…");
           };
-          const pause = turn && meter ? (Number($("questionPause").value) || Number(speech.dataset.silenceMs)) : 0;
-          const vad = pause > 0 ? detectEndOfSpeech(pause, stopRecording) : null;
-          meter?.start(stream, (now, db) => {
-            if (voice) voice.active = db > -60 + voiceMargin();
-            vad?.(now, db);
-          });
+          const pause = turn && meter ? Number($("questionPause").value) : 0;
+          meter?.start(stream, turn ? detectEndOfSpeech(pause, stopRecording, live.speech, live.pause) : null);
           const hint = pause > 0 ? "Auto-send after " + (pause / 1000) + " s of silence." : "Click Send voice to finish.";
           setState("recording", turn ? "Listening for " + turn.model + "… " + hint : "Recording…");
         } catch (error) {
@@ -1394,12 +1516,16 @@
         stallGuard: $("stallGuard").checked,
         stallSeconds: $("stallSeconds").value,
         voiceSensitivity: $("voiceSensitivity").value,
-        questionPause: $("questionPause").value,
+        speechChoice: speechSelect.value,
+        questionPause: $("questionPause").disabled ? undefined : $("questionPause").value,
       }));
     }
     function loadSettings() {
       try {
         const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+        if (speechChoices.has(settings.speechChoice)) {
+          selectSpeech(settings.speechChoice);
+        }
         if (settings.baseUrl) $("baseUrl").value = settings.baseUrl;
         if (settings.systemPrompt) $("systemPrompt").value = settings.systemPrompt;
         if (settings.temperature) $("temperature").value = settings.temperature;
@@ -1409,13 +1535,14 @@
         $("stallGuard").checked = Boolean(settings.stallGuard);
         if (settings.stallSeconds) $("stallSeconds").value = settings.stallSeconds;
         if (settings.voiceSensitivity) $("voiceSensitivity").value = settings.voiceSensitivity;
-        $("questionPause").value = settings.questionPause || speech.dataset.silenceMs || 1100;
+        const pause = $("questionPause");
+        pause.disabled = speech.dataset.silenceMs === "0";
+        pause.value = pause.disabled ? "0" : settings.questionPause || speech.dataset.silenceMs || "1200";
         if (settings.thinking) { $("thinkingSetting").value = settings.thinking; $("thinking").value = settings.thinking; }
         if (settings.model) $("model").dataset.preferred = settings.model;
       } catch {}
       $("temperatureValue").textContent = $("temperature").value;
       $("voiceSensitivityValue").textContent = $("voiceSensitivity").value;
-      $("questionPauseValue").textContent = $("questionPause").value;
       updatePageReaderSetting();
     }
     function applyThinkingToModel() {
@@ -2053,36 +2180,40 @@
     let ttsPlayer = null;
     function stopTts() {
       if (!ttsPlayer) return;
-      const { context, source } = ttsPlayer;
+      const { context, controller, button } = ttsPlayer;
       ttsPlayer = null;
-      try { source.onended = null; source.stop(); } catch { /* already stopped */ }
+      controller.abort();
+      button.setAttribute("aria-pressed", "false");
       void context.close();
     }
+    window.addEventListener("pagehide", stopTts);
     async function speakMessage(message, button) {
-      if (ttsPlayer) { stopTts(); button.setAttribute("aria-pressed", "false"); return; }
+      const wasPlaying = ttsPlayer?.button === button;
+      stopTts();
       const text = (message.content || "").trim();
-      if (!text || !speech.content) return;
+      if (wasPlaying || !text || !speech.content) return;
+      const context = new AudioContext();
+      const controller = new AbortController();
+      const { signal } = controller;
+      ttsPlayer = { context, controller, button };
       button.setAttribute("aria-pressed", "true");
       try {
         const response = await fetch("/v1/audio/speech", {
-          method: "POST", headers: headers(),
+          method: "POST", headers: headers(), signal,
           body: JSON.stringify({ model: speech.content, voice: speech.dataset.voice || "default",
             input: text, response_format: "wav" }),
         });
         if (!response.ok) throw new Error("Speech synthesis returned HTTP " + response.status);
-        const context = new AudioContext();
         const buffer = await context.decodeAudioData(await response.arrayBuffer());
+        signal.throwIfAborted();
         const source = context.createBufferSource();
         source.buffer = buffer;
         source.connect(context.destination);
-        ttsPlayer = { context, source };
-        source.onended = () => {
-          if (ttsPlayer?.source === source) { stopTts(); button.setAttribute("aria-pressed", "false"); }
-        };
-        source.start();
+        source.onended = () => { if (!signal.aborted) stopTts(); };
+        source.start(0, speechOffset(buffer));
       } catch (error) {
+        if (signal.aborted) return;
         stopTts();
-        button.setAttribute("aria-pressed", "false");
         status(error.message);
       }
     }
@@ -2707,7 +2838,7 @@
       activeStreams.push(stream); updateStreamsUI();
       modelLoading = modelInfo[selectedModel]?.status === "unloaded"; renderModelState();
       const messages = [];
-      const instructions = [$("systemPrompt").value.trim(), spoken && voiceInstructions].filter(Boolean).join("\n\n");
+      const instructions = chatInstructions($("systemPrompt").value.trim(), spoken && speech);
       if (instructions) messages.push({ role: "system", content: instructions });
       messages.push(...chat.messages.filter((message) => message !== assistant).map(apiMessage));
       const sendsOriginalFile = messages.some((message) => Array.isArray(message.content) && message.content.some((part) => part.type === "file"));
@@ -3214,7 +3345,11 @@
     $("systemPrompt").onchange = saveSettings;
     $("temperature").oninput = () => { $("temperatureValue").textContent = $("temperature").value; saveSettings(); };
     $("voiceSensitivity").oninput = () => { $("voiceSensitivityValue").textContent = $("voiceSensitivity").value; saveSettings(); };
-    $("questionPause").oninput = () => { $("questionPauseValue").textContent = $("questionPause").value; saveSettings(); };
+    $("questionPause").onchange = () => {
+      const pause = $("questionPause");
+      if (!pause.value || !pause.validity.valid) pause.value = speech.dataset.silenceMs || "1200";
+      saveSettings();
+    };
     $("thinkingSetting").onchange = () => {
       thinkingByModel[$("model").value] = $("thinkingSetting").value;
       $("thinking").value = $("thinkingSetting").value;

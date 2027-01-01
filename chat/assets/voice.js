@@ -1,4 +1,5 @@
-// The voice session uses a 24 kHz AudioContext. Send 40 ms of mono PCM16
+// Spoken chat also packages these blocks as WAV at the context sample rate.
+// The Realtime session uses a 24 kHz AudioContext. Send 40 ms of mono PCM16
 // per message and leave the output silent to avoid microphone feedback.
 class VoiceCapture extends AudioWorkletProcessor {
   constructor() {

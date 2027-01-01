@@ -59,6 +59,15 @@
         "assets": { "type": "string", "description": "Directory with vendor/ chat assets." },
         "speech_model": { "type": "string", "description": "Optional TTS model ID for spoken chat turns. Requires transcription_model." },
         "speech_silence_ms": { "type": "integer", "minimum": 0, "default": 1200, "description": "Pause after speech before sending a spoken turn. Zero disables automatic submission." },
+        "speech_description": { "type": "string", "description": "Optional display hint for the default speech voice." },
+        "speech_options": {
+          "type": "array",
+          "description": "Additional speech model and voice pairs in chat settings.",
+          "items": {
+            "type": "object", "required": ["model"], "additionalProperties": false,
+            "properties": { "model": { "type": "string", "minLength": 1 }, "voice": { "type": "string" }, "description": { "type": "string" } }
+          }
+        },
         "speech_voice": { "type": "string", "description": "Voice for speech_model. Defaults to the server default." },
         "transcription_model": {
           "type": "string",
@@ -118,8 +127,10 @@
     "node": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["url"],
+      "if": { "required": ["enabled"], "properties": { "enabled": { "const": false } } },
+      "else": { "required": ["url"] },
       "properties": {
+        "enabled": { "type": "boolean", "default": true, "description": "Set false to skip this backend entirely, including exec." },
         "name": { "type": "string", "pattern": "^[^/]+$", "description": "Model prefix for upstream nodes (required there); optional for default." },
         "url": { "type": "string", "pattern": "^https?://" },
         "api_key": { "type": "string" },

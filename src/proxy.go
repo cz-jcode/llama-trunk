@@ -154,9 +154,22 @@ func (ps *ProxyServer) loadChatHTML(path string) error {
 		if ms := ps.cfg.UI.SpeechSilenceMS; ms != nil {
 			pause = *ms
 		}
-		tag := fmt.Sprintf(`<meta name="speech-model" content="%s" data-voice="%s" data-silence-ms="%d">`,
-			html.EscapeString(model), html.EscapeString(strings.TrimSpace(ps.cfg.UI.SpeechVoice)), pause)
-		page = bytes.Replace(page, []byte(`<meta name="speech-model" content="">`), []byte(tag), 1)
+		var tags strings.Builder
+		choices := []SpeechOption{{
+			Model: model, Voice: ps.cfg.UI.SpeechVoice, Description: ps.cfg.UI.SpeechDescription,
+		}}
+		choices = append(choices, ps.cfg.UI.SpeechOptions...)
+		for _, choice := range choices {
+			if _, _, ok := ps.resolveNode(choice.Model); !ok {
+				continue
+			}
+			fmt.Fprintf(&tags, `<meta name="speech-model" content="%s" data-voice="%s" data-silence-ms="%d" data-description="%s">`,
+				html.EscapeString(choice.Model), html.EscapeString(strings.TrimSpace(choice.Voice)), pause,
+				html.EscapeString(strings.TrimSpace(choice.Description)))
+		}
+		if tags.Len() > 0 {
+			page = bytes.Replace(page, []byte(`<meta name="speech-model" content="">`), []byte(tags.String()), 1)
+		}
 	}
 	if ps.pageReader != nil {
 		page = bytes.Replace(page, []byte(`<meta name="trunk-page-reader" content="off">`),

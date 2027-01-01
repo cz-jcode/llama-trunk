@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -149,5 +150,44 @@ func TestExpandSecret(t *testing.T) {
 	}
 	if got := expandSecret("plain"); got != "plain" {
 		t.Errorf("expandSecret(plain) = %q", got)
+	}
+}
+
+func TestDisabledBackends(t *testing.T) {
+	t.Setenv("TOPOLOGY", "main")
+	cfg, err := parseConfig("test", []byte(`
+server: {port: 18080}
+ui:
+  speech_model: off-node/default
+  speech_options:
+    - {model: active/default, voice: 'Jirka"<'}
+topologies:
+  main:
+    default: {enabled: false, exec: run-home}
+    nodes:
+      - {name: off-node, enabled: false, url: invalid, exec: run-off}
+      - {name: active, enabled: false, ca_file: missing.pem, exec: {invalid: true}}
+      - {name: active, enabled: true, url: 'http://localhost:5000', exec: run-active}
+      - {name: implicit, url: 'http://localhost:5001', exec: run-implicit}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Default != nil || len(cfg.Nodes) != 2 || cfg.Nodes[0].Name != "active" || cfg.Nodes[1].Name != "implicit" {
+		t.Fatalf("unexpected active nodes: %+v", cfg.Nodes)
+	}
+	if targets := execTargets(cfg); len(targets) != 2 || targets[0].label != "active" || targets[1].label != "implicit" {
+		t.Fatalf("unexpected exec targets: %+v", targets)
+	}
+	ps := newTestProxy(t, cfg)
+	if _, _, ok := ps.resolveNode("off-node/default"); ok {
+		t.Fatal("disabled node still routable")
+	}
+	if err := ps.loadChatHTML("../chat/chat.html"); err != nil {
+		t.Fatal(err)
+	}
+	page := string(ps.chatHTML)
+	if strings.Contains(page, "off-node/default") || !strings.Contains(page, `content="active/default" data-voice="Jirka&#34;&lt;"`) {
+		t.Fatal("unexpected speech choices")
 	}
 }

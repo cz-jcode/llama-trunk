@@ -39,7 +39,7 @@ require client-side JavaScript rendering need a separate browser tool.
 
 ## Attach files
 
-Use **Attach files** to select local files, or paste an image into the
+Use **Attach files** (plus icon, Alt+A) to select local files, or paste an image into the
 composer. Choose **Send as** for each attachment before sending. The browser
 can send PDF pages as images to a vision model, including pages from scanned
 documents. Select up to four consecutive pages per PDF attachment, or choose
@@ -85,73 +85,78 @@ Deploy `chat/assets/voice.js` with the chat UI.
 
 ## Spoken chat via trunk
 
-Choose a regular text model, click **Via trunk · Whisper → LLM → Piper**,
-and speak. After 1.2 seconds of quiet the recording is sent automatically.
-Click **Send voice** to finish earlier. The browser estimates speech from
-microphone volume. Initial silence and brief clicks do not trigger submission.
-In noisy environments use **Send voice** or set `ui.speech_silence_ms` to
-`0` for manual control. Dictation and native Realtime keep their own controls.
+[Set up voice services](voice.md) to use Parakeet or Whisper with
+Supertonic 3 or Piper. The browser needs microphone permission,
+MediaRecorder and Web Audio on HTTPS or localhost.
 
-Whisper transcribes the recording. The UI
-sends the transcript as a normal message with the current conversation
-history. After the answer finishes, Piper reads it aloud. Both messages
-stay in the chat. The draft and pending attachments stay separate.
-The microphone stays muted during processing and playback. Listening resumes
-automatically after each spoken reply. Click **End voice** or press Escape
-to end the conversation and release the microphone.
+Choose a regular text model and click **Voice chat** (beta), the speech
+bubble with a waveform. Hover over it to see the route through the three
+models. This mode works without a Realtime backend.
+
+1. **Speak.** After roughly 0.8 seconds of detected speech the browser
+   sends a WAV preview to the transcription server. **Hearing** shows provisional text.
+   During speech the browser sends at most one preview every 1.5 seconds,
+   covering up to the last eight seconds. Only one preview runs at a time.
+2. **Pause or click Send voice.** After 300 ms of silence the browser
+   starts finalizing the phrase while it waits for the question pause.
+   If you continue speaking, the server receives only the next phrase.
+   When the question ends, the browser uses the completed phrases or
+   waits for the pending result. Only the final transcript goes to the
+   text model. The draft and pending attachments stay separate.
+3. **Listen or interrupt.** Piper starts reading complete sentences while
+   the model generates the reply. The microphone stays active. Speaking
+   during generation or playback stops the reply and starts a new recording.
+   Otherwise recording resumes when playback ends. Both messages stay
+   in chat. Click the red stop icon or press Escape to release the microphone.
+
+In Settings, **Question pause** sets the silence interval in milliseconds
+for the next question. The default is 1200. Set it to 0 for manual sending.
+A server setting of `ui.speech_silence_ms: 0` forces manual sending even
+if the browser has a saved interval. Manual sending still allows previews.
+Lower **Voice sensitivity** or use headphones if speaker echo interrupts
+replies. These controls apply only to spoken chat via trunk.
+
+Deploy `chat/assets/voice.js` with the HTML for incremental transcription.
+For continuous speech, once a preview covers at least five seconds of
+a phrase, the next request can reuse it with three seconds of overlapping
+audio. The browser requires a unique match of at least three words.
+If the match is uncertain, it transcribes the current phrase again.
+A short single phrase may still need a full pass during the pause.
+
+Sending mid-speech, setting a pause shorter than 300 ms, missing AudioWorklet
+support or a failed transcription can trigger a full recording upload.
+For the lowest delay with manual sending, pause briefly before clicking
+**Send voice**. Preview requests also consume backend time.
 
 Both voice modes ask the model for natural, concise answers, usually one to
-three sentences. Typed requests keep the original system prompt.
+three sentences. Typed requests keep the original system prompt. With
+`ui.speech_model` configured, the **Read aloud** button also plays individual
+messages without opening the microphone.
 
-This mode uses one recording per turn and works independently of Realtime.
-Enable it by configuring both audio models. For example, with three running
-services, merge these settings into your active router configuration.
+### Speech synthesis
 
-```yaml
-ui:
-  enabled: true
-  html: chat/chat.html
-  assets: chat/assets
-  transcription_model: speech/whisper-small
-  speech_model: piper/default
-  speech_silence_ms: 1200
-topologies:
-  main:
-    default:
-      url: http://127.0.0.1:8080
-    nodes:
-      - name: speech
-        url: http://127.0.0.1:8095
-      - name: piper
-        url: http://127.0.0.1:5000
-        piper_path: /synthesize
-```
+During spoken chat, use the voice selector beside the microphone meter
+to change voices without stopping the conversation. The current sentence
+finishes in its original voice. The next synthesis request uses your new
+selection. The inline selector disappears when you end the conversation.
 
-Keep your existing UI HTML and asset paths. The browser needs HTTPS or
-localhost, microphone access, MediaRecorder and Web Audio. The transcription
-server must accept browser recordings. For whisper.cpp see the example
-using `--convert` in [config.example.yaml](../config.example.yaml).
+**Settings → Speech model and voice** shares the same selection, including
+for **Read aloud**. Both controls require at least two configured choices.
+The browser remembers your selection.
 
-Use `piper/default` with the [native Piper HTTP server](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/API_HTTP.md).
-Set `piper_path: /` for versions that synthesize at the root. The server
-chooses its startup voice unless you set `ui.speech_voice`. For an
-OpenAI-compatible TTS server, omit `piper_path` and set `speech_model`
-and `speech_voice` to the IDs accepted by that server. The button uses
-generic STT and TTS labels for other model names. Hover to see the route.
-
-If you set `server.forward_paths`, allow `/v1/audio/transcriptions`,
-`/v1/chat/completions` and `/v1/audio/speech` on the relevant routes.
-The original microphone button still transcribes into the draft.
+Available voices depend on the selected model and the styles installed
+on its server. See [Switch voices](voice.md#switch-voices) to configure the
+list or [download Supertonic voices](voice.md#download-supertonic-voices).
 
 ## Speech to text in chat
 
 Set `ui.transcription_model` to a model ID such as
-`speech/whisper-large-v3-turbo`. Configure `speech` as a [named node](routing.md#node-parameters)
+`speech/parakeet-tdt-0.6b-v3`. Configure `speech` as a [named node](routing.md#node-parameters)
 pointing to a backend that offers `POST /v1/audio/transcriptions`. For a
 model served by `default`, use its bare ID. The model ID must match what
 your backend accepts after the router strips the node prefix.
 
-The chat can upload an audio file or record from the microphone and add
-the transcript to the draft. Recording requires HTTPS or localhost and
+Use **Upload audio** (Alt+U), the file icon with a waveform, or the
+microphone (Alt+M) to add a transcript to the draft. Recording requires HTTPS or localhost and
 a supported browser. Audio is sent to this router when you select a file
 or stop a recording. Leave the setting empty to hide these controls.

@@ -28,16 +28,17 @@ or any other OpenAI-compatible backend alongside llama-switch.
 
 For my homelab, a single Go binary and a YAML file are enough for routing.
 The optional [built-in chat](docs/chat-ui.md) runs without a separate
-service or server-side database. No Python or Docker required.
+service or server-side database. The router and browser UI require neither
+Python nor Docker. The optional [local voice services](docs/voice.md) use Python.
 
 ## Features
 
 - **[Single static binary](https://github.com/cz-jcode/llama-trunk/releases):** one native executable for Linux, macOS, and Windows on amd64 and arm64, with no runtime dependencies.
 - **[Prefix-based routing & chaining](docs/routing.md):** route model requests across hosts (e.g. `m5pro/embed`, `rtx3080/speech/whisper`).
 - **[LAN discovery and pairing](docs/discovery.md):** find nearby routers and add them to the active topology with `pair nodes`.
-- **[Process supervision](docs/routing.md#node-parameters):** the router starts `exec` processes at startup, logs their output, and stops their entire process trees on shutdown.
+- **[Process supervision](docs/routing.md#node-parameters):** the router starts local services for enabled nodes, logs their output, and stops their process trees on shutdown.
 - **TLS and access control:** configure [TLS and CORS](config.example.yaml), [client API keys](docs/api-keys.md), and [per-node bearer tokens and CA bundles](docs/routing.md#node-parameters).
-- **[Built-in chat](docs/chat-ui.md):** streaming chat with web tools, attachments, and a request inspector. Spoken chat (Whisper → LLM → Piper), live voice, and per-message read-aloud are **beta**.
+- **[Built-in chat](docs/chat-ui.md):** streaming chat with web tools, attachments, and a request inspector. Spoken chat, live voice, and per-message read-aloud are **beta**.
 
 ## Routing
 
@@ -167,6 +168,24 @@ Use an `exec` argument list for a native backend executable, for example
 the entire managed process tree when the router exits. Local process RAM
 and VRAM figures are unavailable on Windows.
 
+## Optional voice chat
+
+Use your existing chat model for spoken conversations. Parakeet or Whisper
+transcribes your question. Supertonic 3 or Piper reads the reply aloud.
+Switch voices during a conversation or in **Settings → Speech model and
+voice**. The [voice setup guide](docs/voice.md) includes CPU installation,
+model downloads and a complete configuration for local voice services.
+
+For a service already running behind a proxy, add a [named node](docs/routing.md#backend-selection)
+under the active topology's `nodes` and omit `exec`.
+
+```yaml
+- name: supertonic
+  url: https://speech.example.org
+```
+
+Set `enabled: false` to skip a node without removing its configuration.
+
 ## Topology memory
 
 The chat topology and `/trunk/v1/topology` detect GPUs automatically.
@@ -199,14 +218,15 @@ The quick start connects the router to one backend. These guides cover more adva
 | [Client API keys](docs/api-keys.md) | One token or a list, per-client access, revocation |
 | [LAN discovery and pairing](docs/discovery.md) | Advertise routers, `pair nodes`, token profiles, troubleshooting |
 | [API endpoints](docs/endpoints.md) | OpenAI-compatible routes, management endpoints, log streaming, and the [OpenAPI specification](docs/openapi.yaml) |
-| [Chat UI](docs/chat-ui.md) | Web tools, attachments, the request inspector, speech to text, [Whisper → LLM → Piper](docs/chat-ui.md#spoken-chat-via-trunk) *(beta)*, [live voice](docs/chat-ui.md#live-voice) *(beta)* |
+| [Voice setup](docs/voice.md) | Parakeet, Whisper, Supertonic 3, Piper, model downloads, switching voices |
+| [Chat UI](docs/chat-ui.md) | Web tools, attachments, the request inspector, speech to text, [spoken chat](docs/chat-ui.md#spoken-chat-via-trunk) *(beta)*, [live voice](docs/chat-ui.md#live-voice) *(beta)* |
 
 ## Development
 
 [go.mod](go.mod) specifies the minimum Go version. Run `make test` and
 `make vet` to check changes. In PowerShell, run `go test ./src` and
 `go vet ./src`. Release builds target Linux, macOS, and Windows on amd64
-and arm64. CI runs the test suite on Linux and Windows.
+and arm64. Run `node --test tests/voice.test.mjs` with Node.js 20+ to check browser audio logic. CI runs the test suite on Linux and Windows.
 
 ## License
 

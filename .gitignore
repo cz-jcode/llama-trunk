@@ -11,3 +11,5 @@ vram-cache.json
 *.log
 .idea/
 __pycache__/
+# Local microphone recordings left by failed whisper.cpp conversions
+/whisper-server-*.wav

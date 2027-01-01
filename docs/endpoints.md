@@ -16,14 +16,49 @@ endpoints, including the SSE log stream and the JSON-RPC page reader.
 For protected endpoints, send your [client API key](api-keys.md) in the
 `Authorization: Bearer …` or `X-Api-Key` header.
 
+## Audio transcription
+
+These examples use the [voice setup](voice.md#configure-the-router) and
+the quick start's loopback router. Set `LLAMA_TRUNK_TOKEN` and replace
+`question.wav` with your recording. The router removes the `speech/`
+prefix from the multipart model field before forwarding the file.
+
+```bash
+curl -fsS http://127.0.0.1:18080/v1/audio/transcriptions \
+  -H "Authorization: Bearer $LLAMA_TRUNK_TOKEN" \
+  -F model=speech/parakeet-tdt-0.6b-v3 \
+  -F file=@question.wav -F response_format=json
+```
+
+The bundled Parakeet server returns a JSON object with a `text` field.
+Use `response_format=text` for plain text. This server accepts recordings
+from 0.1 seconds to under 400 seconds. The chat upload limit is 25 MB.
+Other transcription backends can have different limits.
+
 ## Speech synthesis
 
-`POST /v1/audio/speech` routes an OpenAI speech request by the JSON
-`model` field. A node with `piper_path` set accepts the model `default`
-after prefix removal and returns WAV. For example, send
-`{"model":"piper/default","input":"Hello","voice":"default","response_format":"wav"}`.
-The router sends only the text and optional voice to the configured native
-Piper path. See [spoken chat](chat-ui.md#spoken-chat-via-trunk).
+`POST /v1/audio/speech` routes requests by the JSON `model` field. Save
+the returned WAV file to check synthesis independently of the browser.
+
+```bash
+curl -fsS http://127.0.0.1:18080/v1/audio/speech \
+  -H "Authorization: Bearer $LLAMA_TRUNK_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"supertonic/supertonic-3","voice":"M1","input":"Hello!","response_format":"wav"}' \
+  -o supertonic.wav
+
+curl -fsS http://127.0.0.1:18080/v1/audio/speech \
+  -H "Authorization: Bearer $LLAMA_TRUNK_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"piper/default","voice":"en_US-ryan-medium","input":"Hello!","response_format":"wav"}' \
+  -o piper.wav
+```
+
+Supertonic receives the OpenAI request with its node prefix removed.
+For native Piper, set `piper_path: /synthesize` or `piper_path: /` to match
+the server. The adapter accepts only model `default` after prefix removal
+and sends the text and optional voice. Omit the voice or send `default`
+to use Piper's startup voice. The adapter supports WAV output only.
 
 ## Realtime WebSocket
 

@@ -63,13 +63,30 @@ Configure at least one backend in `default` or `nodes` before starting the route
 On a trusted LAN, you can also [discover and pair routers](discovery.md)
 instead of adding named nodes manually.
 
+### Backend selection
+
+Set `url` to the backend or proxy base URL. Include `exec` only when
+the router should start and supervise the process. Restart the router
+after changing the configuration.
+
+| Configuration | Behavior |
+| --- | --- |
+| `enabled: false` | Skip the backend entirely. |
+| Enabled with `exec` | Start the process and forward requests to `url`. |
+| Enabled without `exec` | Connect to the existing service at `url`. |
+
+These rules apply to both `default` and named nodes. Omitting `enabled`
+is equivalent to `enabled: true`. At least one backend must remain enabled.
+
 ### Node parameters
 
 These settings apply both to `default` and to each entry under `nodes`.
 
 | Parameter | Required? | Default | What it does |
 | --- | --- | --- | --- |
-| `url` | Yes | | Base URL of the backend, starting with `http://` or `https://`. The router appends API paths such as `/v1/models`. |
+| `enabled` | No | `true` | Set to `false` to skip this backend during startup, including validation, process supervision, catalog requests and routing. |
+| `url` | When enabled | | Base URL of the backend, starting with `http://` or `https://`. The router appends API paths such as `/v1/models`. |
+| `piper_path` | No | Unset | Translate speech requests for a native Piper server at `/synthesize` or `/`. Omit for OpenAI-compatible servers such as Supertonic. |
 | `name` | Yes under `nodes`. Optional for `default`. | Unset | Under `nodes`, this becomes the model ID prefix. Names in the list must be unique and cannot contain `/`. On `default`, it only labels the backend. |
 | `api_key` | No | Unset | Token sent to this backend as `Authorization: Bearer …`. An empty value sends no token. |
 | `exec` | No | Unset | Starts a local backend process and stops its process tree when the router shuts down. Use an argument list to launch directly, or a string to run through `sh -c` on Unix or `cmd.exe` on Windows. When omitted, the router connects to an already running backend. |
