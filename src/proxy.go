@@ -46,15 +46,19 @@ type ProxyServer struct {
 	chatAssetScriptHash string
 	pageReader          *pageReader
 	version             string
+	// uiSessions backs the opaque node-UI tab sessions (nodeui.go).
+	uiMu       sync.Mutex
+	uiSessions map[string]time.Time
 }
 
 func NewProxyServer(cfg *Config, logger *CondLogger, version string) *ProxyServer {
 	ps := &ProxyServer{
-		cfg:     cfg,
-		logger:  logger,
-		ups:     NewUpstreamManager(cfg),
-		version: version,
-		client:  &http.Client{Timeout: 0, Transport: backendTransport()},
+		cfg:        cfg,
+		logger:     logger,
+		ups:        NewUpstreamManager(cfg),
+		version:    version,
+		client:     &http.Client{Timeout: 0, Transport: backendTransport()},
+		uiSessions: map[string]time.Time{},
 	}
 	if cfg.Server.pageReaderEnabled() {
 		ps.pageReader = newPageReader()
@@ -344,6 +348,10 @@ func (ps *ProxyServer) handleTrunk(w http.ResponseWriter, r *http.Request, sub s
 		ps.handleLoaded(w, r)
 	case sub == "logs" && r.Method == http.MethodGet:
 		ps.handleLogs(w, r)
+	case sub == "ui-session" && r.Method == http.MethodGet:
+		ps.handleUISession(w, r)
+	case strings.HasPrefix(sub, "ui/"):
+		ps.handleNodeUI(w, r, strings.TrimPrefix(sub, "ui/"))
 	default:
 		writeJSONError(w, http.StatusNotFound, "unknown trunk endpoint")
 	}
