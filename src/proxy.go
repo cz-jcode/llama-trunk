@@ -348,6 +348,8 @@ func (ps *ProxyServer) handleTrunk(w http.ResponseWriter, r *http.Request, sub s
 		ps.handleLoaded(w, r)
 	case sub == "logs" && r.Method == http.MethodGet:
 		ps.handleLogs(w, r)
+	case strings.HasPrefix(sub, "logs/") && r.Method == http.MethodGet:
+		ps.handleNodeLogs(w, r, strings.TrimPrefix(sub, "logs/"))
 	case sub == "ui-session" && r.Method == http.MethodGet:
 		ps.handleUISession(w, r)
 	case strings.HasPrefix(sub, "ui/"):
@@ -432,6 +434,7 @@ func (ps *ProxyServer) handleTopology(w http.ResponseWriter, r *http.Request) {
 	memory := readMemory(r.Context())
 	out := map[string]any{
 		"node": map[string]any{"host": ps.cfg.Server.Host, "port": ps.cfg.Server.Port, "name": hostname, "state": "up", "kind": "gateway", "host_memory": memory.host, "memory": memory.memInfo([]int{os.Getpid()})},
+		"logs": ps.cfg.ExportLogs,
 	}
 	if ps.cfg.Description != "" {
 		out["description"] = ps.cfg.Description
@@ -471,6 +474,7 @@ func (ps *ProxyServer) handleTopology(w http.ResponseWriter, r *http.Request) {
 		up := &ps.cfg.Nodes[i]
 		info := map[string]any{"name": up.Name, "url": up.URL, "exec": up.Exec.set()}
 		if up.Exec.set() {
+			info["logs"] = true
 			if pid := ps.sup.pidFor(up.Name); pid > 0 {
 				info["memory"] = memory.memInfo(memory.treePIDs(pid))
 			}
@@ -496,6 +500,7 @@ func (ps *ProxyServer) handleTopology(w http.ResponseWriter, r *http.Request) {
 					info["kind"] = "gateway"
 					info["node"] = remote["node"]
 					info["default"] = remoteHome(remote)
+					info["logs"] = remote["logs"] == true
 					if backend, _ := remote["memory"].(map[string]any); len(backend) > 0 {
 						info["memory"] = backend
 					}
@@ -568,7 +573,7 @@ func (ps *ProxyServer) handleLogs(w http.ResponseWriter, r *http.Request) {
 	if ps.cfg.Default == nil {
 		// No home switch: model logs live in exec output, not in the router.
 		if len(execTargets(ps.cfg)) > 0 {
-			ps.sup.StreamLogs(w, r)
+			ps.sup.StreamLogs(w, r, "")
 			return
 		}
 		// Bridge to a chained trunk that has its own exec logs.
@@ -593,6 +598,35 @@ func (ps *ProxyServer) handleLogs(w http.ResponseWriter, r *http.Request) {
 	r2 := r.Clone(r.Context())
 	r2.URL.Path = "/admin/logs"
 	ps.ups.Forward(w, r2, ps.cfg.Default, nil, "")
+}
+
+// handleNodeLogs streams one node's logs: a local `exec` node replays the
+// filtered exec ring, a remote node bridges its own /trunk/v1/logs. Anything
+// else is a 404 — the topology's per-node "logs" flag tells the UI which
+// icons to show.
+func (ps *ProxyServer) handleNodeLogs(w http.ResponseWriter, r *http.Request, name string) {
+	if name == "" {
+		writeJSONError(w, http.StatusBadRequest, "missing node name")
+		return
+	}
+	for i := range ps.cfg.Nodes {
+		up := &ps.cfg.Nodes[i]
+		if up.Name == name {
+			if up.Exec.set() {
+				ps.sup.StreamLogs(w, r, name)
+				return
+			}
+			break
+		}
+	}
+	up := ps.ups.find(name)
+	if up == nil {
+		writeJSONError(w, http.StatusNotFound, "unknown node "+strconv.Quote(name))
+		return
+	}
+	r2 := r.Clone(r.Context())
+	r2.URL.Path = "/trunk/v1/logs"
+	ps.ups.Forward(w, r2, up, nil, "")
 }
 
 func isLocalPeer(r *http.Request) bool {

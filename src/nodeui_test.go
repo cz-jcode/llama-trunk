@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bufio"
+	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRewriteUIRoots(t *testing.T) {
@@ -29,13 +33,6 @@ func TestRewriteUIRoots(t *testing.T) {
 	if !strings.Contains(out, `replace(/re/g,"")`) {
 		t.Error("js regex literal rewritten:", out)
 	}
-	tick := string(rewriteUIRoots([]byte("s.replace(/`([^`\\n]+)`/g, \"\"); fetch('/v1/m')"), "/p"))
-	if !strings.Contains(tick, "s.replace(/`([^`\\n]+)`/g, \"\")") {
-		t.Error("backtick regex literal rewritten:", tick)
-	}
-	if !strings.Contains(tick, "fetch('/p/v1/m')") {
-		t.Error("single-quoted string not rewritten:", tick)
-	}
 	if !strings.Contains(out, `<use href="web/sprite.svg#i-chat"/>`) {
 		t.Error("self-closing tag mangled:", out)
 	}
@@ -44,6 +41,13 @@ func TestRewriteUIRoots(t *testing.T) {
 	}
 	if strings.Contains(out, "/trunk/v1/ui/up/>") {
 		t.Error("prefix injected into self-closing tag:", out)
+	}
+	tick := string(rewriteUIRoots([]byte("s.replace(/`([^`\\n]+)`/g, \"\"); fetch('/v1/m')"), "/p"))
+	if !strings.Contains(tick, "s.replace(/`([^`\\n]+)`/g, \"\")") {
+		t.Error("backtick regex literal rewritten:", tick)
+	}
+	if !strings.Contains(tick, "fetch('/p/v1/m')") {
+		t.Error("single-quoted string not rewritten:", tick)
 	}
 }
 
@@ -182,5 +186,78 @@ func TestNodeUIMethodsAndErrors(t *testing.T) {
 	}
 	if rec := doReq(t, ps, http.MethodGet, "/trunk/v1/ui/up/", "", map[string]string{"Cookie": cookie["Cookie"], "X-Upstream-Depth": "6"}); rec.Code != http.StatusForbidden {
 		t.Errorf("deep status %d, want 403", rec.Code)
+	}
+}
+
+func TestNodeLogsBridgeAndFlags(t *testing.T) {
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/topology":
+			http.NotFound(w, r)
+		case "/trunk/v1/topology":
+			io.WriteString(w, `{"node":{"name":"r"},"logs":true,"upstreams":[]}`)
+		case "/trunk/v1/logs":
+			w.Header().Set("Content-Type", "text/event-stream")
+			io.WriteString(w, "data: \"remote line\"\n\n")
+		}
+	}))
+	defer remote.Close()
+	cfg, _, _ := baseCfg(t)
+	cfg.Nodes[0].URL = remote.URL
+	ps := newTestProxy(t, cfg)
+	rec := doReq(t, ps, http.MethodGet, "/trunk/v1/topology", "", map[string]string{"Authorization": "Bearer tok"})
+	var topo struct {
+		Upstreams []struct {
+			Logs bool `json:"logs"`
+		} `json:"upstreams"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &topo); err != nil {
+		t.Fatal(err)
+	}
+	if len(topo.Upstreams) != 1 || !topo.Upstreams[0].Logs {
+		t.Fatalf("upstream logs flag missing: %s", rec.Body.String())
+	}
+	rec = doReq(t, ps, http.MethodGet, "/trunk/v1/logs/up", "", map[string]string{"Authorization": "Bearer tok"})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "remote line") {
+		t.Fatalf("bridge status %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec = doReq(t, ps, http.MethodGet, "/trunk/v1/logs/nope", "", map[string]string{"Authorization": "Bearer tok"}); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown node logs status %d, want 404", rec.Code)
+	}
+}
+
+func TestNodeLogsExecStream(t *testing.T) {
+	cfg, _, _ := baseCfg(t)
+	cfg.Nodes[0].Exec = ExecSpec{Args: []string{"/bin/sh", "-c", "echo hello-node-logs; sleep 30"}}
+	ps := newTestProxy(t, cfg)
+	ps.sup = NewSupervisor(NewLogger())
+	ps.sup.Start(cfg)
+	t.Cleanup(ps.sup.Stop)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ps.handle(w, r)
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/trunk/v1/logs/up", nil)
+	req.Header.Set("Authorization", "Bearer tok")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("status %d type %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	found := false
+	scanner := bufio.NewScanner(resp.Body)
+	for scanner.Scan() {
+		if strings.Contains(scanner.Text(), "hello-node-logs") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("exec line never streamed")
 	}
 }

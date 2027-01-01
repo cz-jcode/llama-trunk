@@ -212,7 +212,9 @@ without topology data cannot report its host memory through this API.
 
 The topology panel shows, next to the hardware icon of every node that
 reports hardware, an icon that opens the node's own web UI in a new tab
-through `/trunk/v1/ui/<node>`. The router proxies that prefix: it strips it
+through `/trunk/v1/ui/<node>`. Nodes with logs — local `exec` output or a
+gateway exporting its own — also get a logs icon that streams that node's
+lines into the model-logs drawer (`/trunk/v1/logs/<node>`). The router proxies that prefix: it strips it
 on the way out and rewrites root-relative URLs in the node's HTML, JS and
 CSS back onto the prefix on the way in, so the UI loads as if it were
 local. Nodes behind chained trunks resolve the same way.
