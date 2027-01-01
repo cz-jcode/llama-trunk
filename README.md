@@ -208,6 +208,27 @@ are excluded from dedicated VRAM totals.
 Each router collects its own measurements. A remote plain OpenAI backend
 without topology data cannot report its host memory through this API.
 
+## Node UIs
+
+The topology panel shows, next to the hardware icon of every node that
+reports hardware, an icon that opens the node's own web UI in a new tab
+through `/trunk/v1/ui/<node>` (the tab requires TLS: the session cookie is
+Secure). Nodes with logs — local `exec` output or a
+gateway exporting its own — also get a logs icon that streams that node's
+lines into the model-logs drawer (`/trunk/v1/logs/<node>`). The router proxies that prefix: it strips it
+on the way out and rewrites root-relative URLs in the node's HTML, JS and
+CSS back onto the prefix on the way in, so the UI loads as if it were
+local. Nodes behind chained trunks resolve the same way.
+
+The client token never rides in the URL: an authenticated call to
+`/trunk/v1/ui-session` mints an opaque, HttpOnly, path-scoped session
+cookie and the tab authenticates with it. If a node's UI demands an API
+key, the router tries the common methods — it injects a configured node key
+server-side, passes a browser-supplied `Authorization` through for UIs that
+ask for the key themselves, and scopes a node session cookie to the node's
+prefix — but it does not always work; non-standard auth (OAuth, passkeys,
+…) stays the user's business and may not work through the proxy.
+
 ## Documentation
 
 The quick start connects the router to one backend. These guides cover more advanced setups:

@@ -201,6 +201,9 @@
     .topo-hw-btn svg { display:block; }
     .topo-hw-btn.open { color:var(--accent); background:var(--soft); }
     .topo-hw { margin:.15rem 0 .2rem 1.05rem; }
+    .topo-open-btn { padding:.15rem .3rem; border-radius:6px; color:var(--muted); flex-shrink:0; text-decoration:none; }
+    .topo-open-btn svg { display:block; }
+    .topo-open-btn:hover { background:var(--soft); }
     .topo-empty { color:var(--muted); font-size:.72rem; margin:.1rem 0 .1rem 1.05rem; }
     .topo-empty.topo-down { color:var(--danger); }
     .legend { display:inline-flex; align-items:center; gap:.3rem; }
@@ -497,7 +500,7 @@
       apiKey:"API key", rememberKey:"Remember key in this browser",
       systemPrompt:"System prompt", temperature:"Temperature",
       thinkingSetting:"Thinking",
-      webTool:"Web: {name}", topoTitle:"Topology", topoLocal:"no model", topoCatalogUnavailable:"model list unavailable", topoHomeDown:"home unreachable", topoHardware:"Hardware", recentChats:"Recent", olderChats:"Older",
+      webTool:"Web: {name}", topoTitle:"Topology", topoLocal:"no model", topoCatalogUnavailable:"model list unavailable", topoHomeDown:"home unreachable", topoHardware:"Hardware", topoOpenUI:"Open node UI", topoNodeLogs:"Logs", recentChats:"Recent", olderChats:"Older",
       exportChat:"Export chat",
       chartTitle:"Speeds over time", legendPrefill:"prefill", legendGen:"generation",
       logFollow:"follow", logClear:"Clear",
@@ -3224,14 +3227,14 @@
       const active = $("model").value;
       select.value = models.includes(active) ? active : (models[0] || "");
     }
-    async function streamLogs() {
+    async function streamLogs(path) {
       logController?.abort();
       logController = new AbortController();
       const node = $("logLines");
       node.textContent = "";
       const model = $("logModel").value;
       try {
-        const response = await fetch(apiUrl("/trunk/v1/logs" + (model ? "?model=" + encodeURIComponent(model) : "")), {
+        const response = await fetch(apiUrl(path || "/trunk/v1/logs" + (model ? "?model=" + encodeURIComponent(model) : "")), {
           headers: { "Authorization": "Bearer " + token() }, signal: logController.signal,
         });
         if (!response.ok) {
@@ -3256,10 +3259,10 @@
         if (error.name !== "AbortError") node.textContent += t("logsUnavailable", { msg: error.message }) + "\n";
       }
     }
-    async function toggleLogs(open) {
+    async function toggleLogs(open, path) {
       logsOpen = open ?? !logsOpen;
       $("logsDrawer").classList.toggle("open", logsOpen);
-      if (logsOpen) { await refreshTopology(true); renderLogHead(); await streamLogs(); }
+      if (logsOpen) { await refreshTopology(true); renderLogHead(); await streamLogs(path); }
       else { logController?.abort(); logController = null; }
     }
 
@@ -3417,6 +3420,38 @@
       svg.append(path);
       return svg;
     }
+    function topoOpenIcon() {
+      const NS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(NS, "svg");
+      const path = document.createElementNS(NS, "path");
+      svg.setAttribute("viewBox", "0 0 16 16");
+      svg.setAttribute("width", "12");
+      svg.setAttribute("height", "12");
+      svg.setAttribute("aria-hidden", "true");
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "currentColor");
+      path.setAttribute("stroke-width", "1.3");
+      path.setAttribute("stroke-linecap", "round");
+      path.setAttribute("d", "M13.5 2.5v4h-4M13 3 7 9M10.5 3.5H3.5v9h9v-7");
+      svg.append(path);
+      return svg;
+    }
+    function topoLogsIcon() {
+      const NS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(NS, "svg");
+      const path = document.createElementNS(NS, "path");
+      svg.setAttribute("viewBox", "0 0 16 16");
+      svg.setAttribute("width", "12");
+      svg.setAttribute("height", "12");
+      svg.setAttribute("aria-hidden", "true");
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "currentColor");
+      path.setAttribute("stroke-width", "1.3");
+      path.setAttribute("stroke-linecap", "round");
+      path.setAttribute("d", "M4 2h8v12H4zM6 5.5h4M6 8.5h4M6 11.5h2.5");
+      svg.append(path);
+      return svg;
+    }
     function topoNode(info, key = "root") {
       const ul = document.createElement("ul");
       const li = document.createElement("li");
@@ -3492,6 +3527,37 @@
         row.append(btn);
         hw.hidden = !open;
       }
+      if (info.url) {
+        const open = document.createElement("a");
+        open.className = "icon-button topo-open-btn";
+        open.href = apiUrl("/trunk/v1/ui/" + encodeURIComponent(info.name || info.url) + "/");
+        open.target = "_blank";
+        open.rel = "noopener";
+        open.title = t("topoOpenUI");
+        open.setAttribute("aria-label", t("topoOpenUI"));
+        open.onclick = async (event) => {
+          event.preventDefault();
+          try {
+            await fetch(apiUrl("/trunk/v1/ui-session"), { headers: headers() });
+          } catch (error) {
+            status(error.message);
+            return;
+          }
+          window.open(open.href, "_blank", "noopener");
+        };
+        open.append(topoOpenIcon());
+        row.append(open);
+      }
+      if (info.logs) {
+        const logsBtn = document.createElement("button");
+        logsBtn.type = "button";
+        logsBtn.className = "icon-button topo-hw-btn";
+        logsBtn.title = t("topoNodeLogs");
+        logsBtn.setAttribute("aria-label", t("topoNodeLogs"));
+        logsBtn.append(topoLogsIcon());
+        logsBtn.onclick = () => void toggleLogs(true, "/trunk/v1/logs/" + encodeURIComponent(info.name));
+        row.append(logsBtn);
+      }
       li.append(row);
       if (hwShown) li.append(hw);
       const models = info.default || [];
@@ -3558,7 +3624,7 @@
     };
     $("logsToggle").onclick = () => toggleLogs();
     $("logsClose").onclick = () => toggleLogs(false);
-    $("logModel").onchange = streamLogs;
+    $("logModel").onchange = () => streamLogs();
     $("logClear").onclick = () => { $("logLines").textContent = ""; };
     window.addEventListener("resize", renderChart);
     window.addEventListener("resize", () => { if (!$("modelPop").hidden) closeModelPop(); });

@@ -224,13 +224,21 @@ func (s *Supervisor) pushRing(lines []string) {
 
 // StreamLogs replays the ring and then follows new exec output as SSE,
 // one `data: "<line>"` event per line (the shape the chat UI parses).
-func (s *Supervisor) StreamLogs(w http.ResponseWriter, r *http.Request) {
+// A non-empty label filters the stream to one exec node's lines.
+func (s *Supervisor) StreamLogs(w http.ResponseWriter, r *http.Request, label string) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	flusher, _ := w.(http.Flusher)
+	prefix := ""
+	if label != "" {
+		prefix = "[" + label + "] "
+	}
 	send := func(lines []string) {
 		for _, l := range lines {
+			if prefix != "" && !strings.HasPrefix(l, prefix) {
+				continue
+			}
 			b, _ := json.Marshal(l)
 			fmt.Fprintf(w, "data: %s\n\n", b)
 		}

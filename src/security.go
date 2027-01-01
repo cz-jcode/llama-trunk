@@ -219,6 +219,13 @@ func (ps *ProxyServer) authenticate(w http.ResponseWriter, r *http.Request) bool
 			return true
 		}
 	}
+	// Node-UI tabs cannot send headers; they carry an opaque session cookie
+	// minted by /trunk/v1/ui-session. Nothing else accepts it.
+	if strings.HasPrefix(r.URL.Path, nodeUIPrefix) {
+		if cookie, err := r.Cookie(uiSessionCookie); err == nil && ps.validUISession(cookie.Value) {
+			return true
+		}
+	}
 	w.Header().Set("WWW-Authenticate", `Bearer realm="llama-trunk"`)
 	writeJSONError(w, http.StatusUnauthorized, "missing or invalid API key")
 	return false
@@ -234,6 +241,10 @@ func tokenMatches(r *http.Request, expected string) bool {
 	} else if h := r.Header.Get("X-Api-Key"); h != "" {
 		presented = strings.TrimSpace(h)
 	}
+	return tokenValueMatches(presented, expected)
+}
+
+func tokenValueMatches(presented, expected string) bool {
 	return presented != "" && subtle.ConstantTimeCompare([]byte(presented), []byte(expected)) == 1
 }
 
