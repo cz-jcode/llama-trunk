@@ -672,16 +672,19 @@
     }
 
     // Fire once when sustained speech starts, e.g. to interrupt a reply.
+    // The arm delay ignores sounds captured right when monitoring begins.
     function detectSpeechOnset(trigger) {
-      let last, loudMs = 0, floor = -60, done = false;
+      let last, loudMs = 0, floor = -60, done = false, armed = 0;
       return (now, db) => {
         if (done) return;
+        armed ||= now;
+        if (now - armed < 300) return;
         const elapsed = now - (last ?? now);
         last = now;
         if (elapsed > 200) { loudMs = 0; return; }
         if (db >= Math.max(-48, floor + 10)) {
           loudMs += elapsed;
-          if (loudMs >= 140) { done = true; trigger(); }
+          if (loudMs >= 180) { done = true; trigger(); }
         } else {
           floor += (Math.max(-80, db) - floor) * 0.1;
           loudMs = 0;
@@ -719,11 +722,12 @@
     }
 
     // Transcribe recorded speech while the user is still talking: send chunks
-    // with a small overlap, dedupe the joins, and finalize with the tail only.
-    function createLiveTranscriber(model, onPreview) {
+    // with a small overlap while speech is detected, dedupe the joins, and
+    // finalize with the tail only.
+    function createLiveTranscriber(model, onPreview, voice) {
       const parts = []; // { blob, ms }
       const words = [];
-      const overlapMs = 500, aheadMs = 900;
+      const overlapMs = 500;
       const controller = new AbortController();
       let totalMs = 0, sentMs = 0, timer = null, pending = null, failed = false, done = false;
 
@@ -766,7 +770,8 @@
 
       function pump() {
         if (done || pending || failed) return;
-        if (totalMs - sentMs < aheadMs) { timer = setTimeout(pump, 300); return; }
+        // Only send while speech is detected, and start quickly once it is.
+        if (!voice?.active || totalMs - sentMs < 600) { timer = setTimeout(pump, 250); return; }
         pending = send(Math.max(0, sentMs - overlapMs), totalMs)
           .then(text => { if (text) append(text); sentMs = totalMs; })
           .catch(() => { failed = true; })
@@ -1292,11 +1297,12 @@
           const chunks = [];
           let size = 0, send = false, failure = "";
           let live = null, recStartedAt = 0, prevMs = 0;
+          const voice = { active: false };
           if (turn) {
             turn.live?.abort();
             live = createLiveTranscriber(model, text => {
               if (turn === spokenTurn) message.textContent = "Hearing: " + text.slice(-90);
-            });
+            }, voice);
             turn.live = live;
           }
           recorder.ondataavailable = ({ data }) => {
@@ -1341,7 +1347,11 @@
             setState("busy", "Finishing recording…");
           };
           const pause = turn && meter ? Number(speech.dataset.silenceMs) : 0;
-          meter?.start(stream, pause > 0 ? detectEndOfSpeech(pause, stopRecording) : null);
+          const vad = pause > 0 ? detectEndOfSpeech(pause, stopRecording) : null;
+          meter?.start(stream, (now, db) => {
+            if (voice) voice.active = db > -45;
+            vad?.(now, db);
+          });
           const hint = pause > 0 ? "Auto-send after " + (pause / 1000) + " s of silence." : "Click Send voice to finish.";
           setState("recording", turn ? "Listening for " + turn.model + "… " + hint : "Recording…");
         } catch (error) {
