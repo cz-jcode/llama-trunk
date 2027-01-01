@@ -407,6 +407,9 @@
     <div id="webPagesHint" class="hint" hidden></div>
     <div class="hint">A model with tool calling can send search queries to the enabled providers from your browser.</div>
     <label class="remember"><input id="stallGuard" type="checkbox"> <span>Stall guard — offer a nudge after</span> <input id="stallSeconds" type="number" min="5" max="600" step="5" value="30" style="width:4.5rem"> <span>s without output</span></label>
+    <label for="voiceSensitivity"><span>Voice sensitivity</span>: <span id="voiceSensitivityValue">50</span></label>
+    <input id="voiceSensitivity" type="range" min="0" max="100" step="1" value="50">
+    <div class="hint">How readily the microphone reacts to your voice in voice chat: ending dictation and interrupting replies. A question's transcription is never interrupted by this setting.</div>
     <div class="row" style="margin-top:1rem">
       <button id="exportChat" class="grow">Export chat</button>
       <button id="clearChats" class="grow">Delete all chats</button>
@@ -644,6 +647,12 @@
     }
     function apiUrl(path) { return baseUrl() + path; }
     function status(text) { $("status").textContent = text || ""; }
+    // Detection margin above the noise floor, set in the settings panel:
+    // higher sensitivity means a smaller margin.
+    function voiceMargin() {
+      const s = Number($("voiceSensitivity")?.value ?? 50);
+      return 20 - (s / 100) * 16;
+    }
     // Count observed quiet frames only. A suspended tab is not evidence of silence.
     function detectEndOfSpeech(pauseMs, finish) {
       let last, loudMs = 0, quietMs = 0, speaking = false, done = false;
@@ -653,7 +662,7 @@
         const elapsed = now - (last ?? now);
         last = now;
         if (elapsed > 200) { quietMs = loudMs = 0; return; }
-        const threshold = Math.max(-48, floor + 10);
+        const threshold = Math.max(-48, floor + voiceMargin());
         if (db >= threshold - (speaking ? 4 : 0)) {
           loudMs += elapsed;
           quietMs = 0;
@@ -682,7 +691,7 @@
         const elapsed = now - (last ?? now);
         last = now;
         if (elapsed > 200) { loudMs = 0; return; }
-        if (db >= Math.max(-48, floor + 10)) {
+        if (db >= Math.max(-48, floor + voiceMargin())) {
           loudMs += elapsed;
           // Sustained speech only; brief sounds must not interrupt a reply.
           if (loudMs >= 280) { done = true; trigger(); }
@@ -1351,7 +1360,7 @@
           const pause = turn && meter ? Number(speech.dataset.silenceMs) : 0;
           const vad = pause > 0 ? detectEndOfSpeech(pause, stopRecording) : null;
           meter?.start(stream, (now, db) => {
-            if (voice) voice.active = db > -45;
+            if (voice) voice.active = db > -60 + voiceMargin();
             vad?.(now, db);
           });
           const hint = pause > 0 ? "Auto-send after " + (pause / 1000) + " s of silence." : "Click Send voice to finish.";
@@ -1380,6 +1389,7 @@
         web: { search: $("webSearch").checked, news: $("webNews").checked, wiki: $("webWiki").checked, pages: $("webPages").checked },
         stallGuard: $("stallGuard").checked,
         stallSeconds: $("stallSeconds").value,
+        voiceSensitivity: $("voiceSensitivity").value,
       }));
     }
     function loadSettings() {
@@ -1393,10 +1403,12 @@
         $("webPages").checked = Boolean(settings.web?.pages);
         $("stallGuard").checked = Boolean(settings.stallGuard);
         if (settings.stallSeconds) $("stallSeconds").value = settings.stallSeconds;
+        if (settings.voiceSensitivity) $("voiceSensitivity").value = settings.voiceSensitivity;
         if (settings.thinking) { $("thinkingSetting").value = settings.thinking; $("thinking").value = settings.thinking; }
         if (settings.model) $("model").dataset.preferred = settings.model;
       } catch {}
       $("temperatureValue").textContent = $("temperature").value;
+      $("voiceSensitivityValue").textContent = $("voiceSensitivity").value;
       updatePageReaderSetting();
     }
     function applyThinkingToModel() {
@@ -3151,6 +3163,7 @@
     $("model").onchange = () => { cancelSpokenTurn(); updateVoiceButton(); saveSettings(); refreshModelState(); applyThinkingToModel(); if (logsOpen) streamLogs(); };
     $("systemPrompt").onchange = saveSettings;
     $("temperature").oninput = () => { $("temperatureValue").textContent = $("temperature").value; saveSettings(); };
+    $("voiceSensitivity").oninput = () => { $("voiceSensitivityValue").textContent = $("voiceSensitivity").value; saveSettings(); };
     $("thinkingSetting").onchange = () => {
       thinkingByModel[$("model").value] = $("thinkingSetting").value;
       $("thinking").value = $("thinkingSetting").value;
