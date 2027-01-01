@@ -10,6 +10,8 @@
 llama-trunk brings models from multiple machines together behind **one
 OpenAI-compatible endpoint and one model list**.
 
+![llama-trunk routes bare model IDs to the home backend, m5pro/embed to a Mac Studio, and rtx3080/speech/whisper through a second gateway to a GPU server.](docs/routing-overview.png)
+
 ## Why llama-trunk?
 
 I built llama-trunk because I have several machines at home and wanted to
