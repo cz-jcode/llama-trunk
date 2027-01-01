@@ -3527,10 +3527,11 @@
         row.append(btn);
         hw.hidden = !open;
       }
-      if (info.url) {
+      const uiName = key === "root" ? info.homeUIName : (info.name || info.url);
+      if (uiName) {
         const open = document.createElement("a");
         open.className = "icon-button topo-open-btn";
-        open.href = apiUrl("/trunk/v1/ui/" + encodeURIComponent(info.name || info.url) + "/");
+        open.href = apiUrl("/trunk/v1/ui/" + encodeURIComponent(uiName) + "/");
         open.target = "_blank";
         open.rel = "noopener";
         open.title = t("topoOpenUI");

@@ -213,7 +213,10 @@ without topology data cannot report its host memory through this API.
 The topology panel shows, next to the hardware icon of every node that
 reports hardware, an icon that opens the node's own web UI in a new tab
 through `/trunk/v1/ui/<node>` (the tab requires TLS: the session cookie is
-Secure). Nodes with logs — local `exec` output or a
+Secure). When a home backend is configured, the root row opens its UI
+through `/trunk/v1/ui/default/`. If a node already uses that name, the router
+prepends underscores until the name is free and reports it as `homeUIName`
+in the topology. Nodes with logs — local `exec` output or a
 gateway exporting its own — also get a logs icon that streams that node's
 lines into the model-logs drawer (`/trunk/v1/logs/<node>`). The router proxies that prefix: it strips it
 on the way out and rewrites root-relative URLs in the node's HTML, JS and

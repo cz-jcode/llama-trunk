@@ -116,6 +116,15 @@ func (ps *ProxyServer) validUISession(sid string) bool {
 	return true
 }
 
+// homeUIName keeps the home UI reachable even with a node named "default".
+func (ps *ProxyServer) homeUIName() string {
+	name := "default"
+	for ps.ups.find(name) != nil {
+		name = "_" + name
+	}
+	return name
+}
+
 // handleNodeUI serves /trunk/v1/ui/<name>/<path…> for a node's own UI.
 func (ps *ProxyServer) handleNodeUI(w http.ResponseWriter, r *http.Request, rest string) {
 	switch r.Method {
@@ -136,6 +145,9 @@ func (ps *ProxyServer) handleNodeUI(w http.ResponseWriter, r *http.Request, rest
 	}
 	nodePath := "/" + path
 	up := ps.ups.find(name)
+	if up == nil && ps.cfg.Default != nil && name == ps.homeUIName() {
+		up = ps.cfg.Default
+	}
 	if up == nil {
 		// The node may live behind a chained trunk: locate it through the tree.
 		up, nodePath = ps.chainNodeUI(r, name, path, senderDepth)
@@ -188,7 +200,11 @@ func (ps *ProxyServer) forwardNodeUI(w http.ResponseWriter, r *http.Request, up 
 		return
 	}
 	defer resp.Body.Close()
-	copyUIResponse(w, resp, uiPrefixFor(up.Name))
+	name := up.Name
+	if up == ps.cfg.Default {
+		name = ps.homeUIName()
+	}
+	copyUIResponse(w, resp, uiPrefixFor(name))
 }
 
 // newUIProxyRequest builds the hop: body, target and filtered headers. Origin
