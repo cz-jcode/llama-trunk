@@ -7,12 +7,34 @@ in `chat/`. The router loads them from disk and serves assets under
 `/chat/` without a separate build step. For headless deployments, set
 `ui.enabled: false`.
 
+The chat opens in dark mode by default. Use the sun, monitor, or moon in the
+top bar to choose light mode, follow your system settings, or use dark mode.
+You can also change the theme in **Settings → Theme**.
+
+![New chat in the default dark theme](screens/chat-dark.png)
+
 The chat displays background tool activity and renders Markdown, including
 tables, code blocks, and clickable links. Enable the stall guard in Settings to get
 a **Nudge** button when a request stops producing output. The timeout is
 configurable and defaults to 30 seconds.
 
-![Chat UI showing recent conversations, a Go SSE example, and the discovered topology](screens/chat-features.png)
+## Token charts
+
+Use the chart button below the message field or **Settings → Token charts**.
+Charts start hidden. The browser remembers both chart visibility and theme.
+
+The blue **Prefill** curve shows input tokens and the teal **Generation**
+curve shows output tokens. Each point groups requests completed in a
+ten-second interval. The latest point also previews counts reported by
+active streams. Hover over the chart to see the time and token count.
+
+The screenshots below use sample conversations and token counts.
+
+![Dark chat with token charts and an example embedding request](screens/chat-dark-charts.png)
+
+[Settings in dark mode](screens/chat-dark-settings.png) ·
+[Mobile chat with charts](screens/chat-dark-mobile.png) ·
+[Topology example](screens/chat-features.png)
 
 ## Web tools in chat
 
