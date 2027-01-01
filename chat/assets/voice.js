@@ -11,7 +11,11 @@ class VoiceCapture extends AudioWorkletProcessor {
     const input = inputs[0][0];
     if (!input) return true;
     for (const sample of input) {
-      this.samples.setInt16(this.offset, Math.max(-32768, Math.min(32767, sample * 32768)), true);
+      this.samples.setInt16(
+        this.offset,
+        Math.max(-32768, Math.min(32767, sample * 32768)),
+        true
+      );
       this.offset += 2;
       if (this.offset === this.samples.byteLength) {
         this.port.postMessage(this.samples.buffer);
