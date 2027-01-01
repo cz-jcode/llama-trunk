@@ -170,7 +170,7 @@
     .side-chart { width:170px; flex-shrink:0; display:flex; flex-direction:column; gap:.3rem; padding:.6rem .5rem; min-height:0; }
     .side-chart.left { border-right:1px solid var(--border-soft); }
     .side-chart.right { border-left:1px solid var(--border-soft); }
-    body.no-charts .side-chart { display:none; }
+    body:not(.show-charts) .side-chart { display:none; }
     .side-head { display:flex; align-items:center; gap:.35rem; color:var(--muted); font-size:.75rem; }
     .side-head .dot { width:.6rem; height:.6rem; border-radius:3px; background:#52525b; }
     .side-hover { margin-left:auto; color:var(--muted); font-size:.7rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -3404,7 +3404,7 @@
     $("stallSeconds").onchange = saveSettings;
     $("exportChat").onclick = exportChat;
     $("statsToggle").onclick = () => {
-      document.body.classList.toggle("no-charts");
+      document.body.classList.toggle("show-charts");
       renderChart();
     };
     attachChartHover($("prefillCanvas"), "prefillHover");
