@@ -8,14 +8,35 @@
   <title>llama-trunk chat</title>
   <style>
     :root {
-      color-scheme: light;
-      --bg:#ffffff; --sidebar:#f9f9f9; --surface:#ffffff; --soft:#f4f4f5;
-      --text:#0d0d0d; --muted:#8e8e8e; --accent:#2563eb;
-      --border:#e5e5e5; --border-soft:#ececec;
-      --danger:#b42318; --ok:#177245; --warn:#9a5b00;
-      --code-bg:#0d1117; --code-text:#e6edf3;
-      --prefill:#2563eb; --gen:#177245;
+      color-scheme:light;
+      --bg:#f7fbff; --sidebar:#edf4fa; --surface:#fff; --soft:#e6f0fa;
+      --text:#102640; --secondary:#354f69; --muted:#546c83;
+      --border:#c4d6e6; --border-soft:#dae6f0;
+      --accent:#1261bf; --teal:#007b79; --active:#d6eafa;
+      --danger:#b5233c; --danger-bg:#ffe8ec; --ok:#067255; --warn:#91510a;
+      --grid:#21689712; --glow:#08bfbf12; --halo:#288bea14;
+      --line-a:#00a699; --line-b:#2784ea; --shadow:#1b518515;
+      --button-a:#007b80; --button-b:#1764c5; --button-text:#fff;
+      --code-bg:#0c192c; --code-text:#e0edff;
+      --prefill:var(--accent); --gen:var(--teal);
+      --spectrum:linear-gradient(110deg,var(--line-a),var(--line-b));
+      accent-color:var(--accent);
     }
+    :root:not([data-theme="light"]) {
+      color-scheme:dark;
+      --bg:#080f20; --sidebar:#0c1628; --surface:#111f34; --soft:#192d46;
+      --text:#edf6ff; --secondary:#bed2e7; --muted:#96aec7;
+      --border:#314a65; --border-soft:#20334c;
+      --accent:#70bcff; --teal:#54e2d3; --active:#153452;
+      --danger:#ff94a3; --danger-bg:#431e30; --ok:#58e6ad; --warn:#ffc670;
+      --grid:#79beff14; --glow:#00ead612; --halo:#2193ff1c;
+      --line-a:#3cf3d9; --line-b:#49a7ff; --shadow:#02081566;
+      --button-a:#54efd7; --button-b:#55b6ff; --button-text:#071529;
+      --code-bg:#050b17;
+    }
+    ::selection { background:var(--active); color:var(--text); }
+    ::placeholder { color:var(--muted); opacity:1; }
+    option { color:var(--text); background:var(--surface); }
     * { box-sizing: border-box; }
     body { margin:0; font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--text); background:var(--bg); -webkit-font-smoothing:antialiased; }
     button,select,textarea,input { font:inherit; color:inherit; }
@@ -23,7 +44,7 @@
     button:hover:not(:disabled) { background:var(--soft); }
     button:disabled { opacity:.35; cursor:default; }
     button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-    .app { display:grid; grid-template-columns:260px 1fr; grid-template-rows:minmax(0,1fr); height:100vh; }
+    .app { display:grid; grid-template-columns:260px 1fr; grid-template-rows:minmax(0,1fr); height:100vh; height:100dvh; }
     #expandSidebar { display:none; }
     body.sidebar-hidden aside { width:52px; padding:.5rem .4rem; gap:.4rem; overflow:hidden; }
     body.sidebar-hidden .sidebar-header { flex-direction:column; align-items:center; gap:.35rem; }
@@ -35,32 +56,41 @@
     body.sidebar-hidden .sidebar-new { justify-content:center; padding:.45rem; }
     body.sidebar-hidden .sidebar-footer { flex-direction:column; align-items:stretch; }
     body.sidebar-hidden .app { grid-template-columns:52px 1fr; }
-    aside { display:flex; flex-direction:column; gap:.75rem; background:var(--sidebar); padding:.75rem; overflow:auto; min-height:0; }
+    aside { display:flex; flex-direction:column; gap:.75rem; background:linear-gradient(150deg,var(--glow),transparent 36%),var(--sidebar); border-right:1px solid var(--border-soft); padding:.75rem; overflow:auto; min-height:0; }
     .sidebar-header { display:flex; align-items:center; justify-content:space-between; padding:.25rem .35rem; }
     .sidebar-brand { display:flex; align-items:center; gap:.5rem; white-space:nowrap; }
     .sidebar-brand img { display:block; flex:none; }
     .ico-expand { display:none; }
     body.sidebar-hidden .ico-collapse { display:none; }
     body.sidebar-hidden .ico-expand { display:inline-flex; }
-    .sidebar-header strong { font-size:.95rem; font-weight:600; }
+    .sidebar-header strong { font-size:1.04rem; letter-spacing:-.03em; }
     #newChatWide { width:100%; justify-content:flex-start; text-align:left; border-color:var(--border); background:var(--surface); }
     .sidebar-new { display:flex; align-items:center; gap:.5rem; width:100%; justify-content:flex-start; text-align:left; border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:.45rem .6rem; font-size:.9rem; }
-    .sidebar-new:hover { background:var(--soft); }
-    .chat-section { color:var(--muted); font-size:.72rem; font-weight:600; padding:.6rem .35rem .2rem; }
-    .chat-item button:first-child svg { flex-shrink:0; opacity:.7; }
+    .sidebar-new svg { color:var(--teal); }
+    .sidebar-new:hover { border-color:var(--teal); }
+    .chat-section { letter-spacing:.03em; color:var(--muted); font-size:.72rem; font-weight:600; padding:.6rem .35rem .2rem; }
+    .chat-item button:first-of-type svg { flex-shrink:0; color:var(--muted); }
+    .chat-item.active button:first-of-type svg { color:var(--teal); }
+    .chat-item button:first-of-type span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .chat-list { display:flex; flex-direction:column; gap:.125rem; flex:1; overflow:auto; }
     .chat-item { display:flex; align-items:center; border-radius:8px; }
-    .chat-item button:first-child { flex:1; min-width:0; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:transparent; border-color:transparent; color:var(--text); }
-    .chat-item:hover button:first-child { background:#ebebeb; }
-    .chat-item.active button:first-child { background:#e0e0e0; }
-    .chat-item button:last-child { color:var(--muted); padding:.2rem .4rem; opacity:0; }
-    .chat-item:hover button:last-child { opacity:1; }
+    .chat-item button:first-of-type { display:flex; align-items:center; gap:.55rem; flex:1; min-width:0; font-size:.875rem; text-align:left; background:transparent; border-color:transparent; color:var(--text); }
+    .chat-item:hover { background:var(--soft); }
+    .chat-item.active { background:var(--active); box-shadow:inset 3px 0 var(--teal); }
+    .chat-item button:last-child { color:var(--muted); padding:.35rem; margin-right:.2rem; opacity:0; }
+    .chat-item:hover button:last-child,.chat-item:focus-within button:last-child { opacity:1; }
     .stream-dot { width:.5rem; height:.5rem; border-radius:999px; background:var(--warn); margin:0 .35rem; flex-shrink:0; animation:streamPulse 1.2s infinite; }
     @keyframes streamPulse { 50% { opacity:.3; } }
-    .sidebar-footer { padding-top:.5rem; margin-top:auto; }
-    .project-header { display:flex; flex:none; align-items:center; justify-content:flex-end; gap:.4rem; height:32px; padding:0 .75rem; border-bottom:1px solid var(--border-soft); }
+    .sidebar-footer { border-top:1px solid var(--border); padding-top:.6rem; margin-top:auto; }
+    .project-header { display:flex; flex:none; align-items:center; justify-content:flex-end; gap:.4rem; height:40px; padding:0 1rem; background:var(--surface); border-bottom:1px solid var(--border-soft); }
     .project-header a { display:grid; place-items:center; flex:none; width:26px; height:26px; color:var(--text); border-radius:6px; }
     .project-header a:hover { background:var(--soft); }
+    .theme-picker { display:flex; flex:none; background:var(--sidebar); gap:2px; padding:2px; border:1px solid var(--border-soft); border-radius:9px; }
+    .theme-picker button { padding:0; width:28px; height:24px; display:grid; place-items:center; border-radius:6px; color:var(--muted); }
+    .theme-picker button:hover { color:var(--text); background:var(--soft); }
+    .theme-picker button[aria-pressed="true"] { color:var(--teal); background:var(--surface); box-shadow:0 1px 4px var(--shadow); border-color:var(--border); }
+    .theme-picker svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+    #routerVersion:not(:empty) { border-left:1px solid var(--border); margin-left:.35rem; padding-left:.75rem; }
     #routerVersion { font-size:.78rem; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     #clearChats { color:var(--danger); }
     main { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; background:var(--bg); grid-column:2; }
@@ -70,15 +100,37 @@
     .grow { flex:1; }
     .chat-scroll { flex:1; min-height:0; overflow:auto; }
     .messages { width:min(1080px,100%); margin:0 auto; padding:2rem 1rem 1rem; display:flex; flex-direction:column; gap:1.25rem; }
-    .empty { text-align:center; margin-top:22vh; color:var(--muted); }
-    .empty h2 { margin:0 0 .5rem; font-size:1.75rem; font-weight:600; color:var(--text); }
+    .chat-scroll:has(.empty) {
+      background:radial-gradient(ellipse at 42% 42%,var(--glow),transparent 45%),radial-gradient(ellipse at 58% 42%,var(--halo),transparent 50%);
+      position:relative;
+    }
+    .chat-scroll:has(.empty)::before {
+      content:""; position:absolute; inset:0; pointer-events:none;
+      background:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+      background-size:52px 52px; background-position:center;
+      mask-image:radial-gradient(ellipse at 50% 43%,black 15%,transparent 73%);
+    }
+    .messages:has(.empty) { min-height:100%; justify-content:center; padding-block:1rem; }
+    .empty { position:relative; text-align:center; color:var(--muted); padding-bottom:5vh; }
+    .routing-mark { display:block; margin:0 auto 1rem; width:min(440px,100%); overflow:visible; }
+    .routing-mark .signal { filter:drop-shadow(0 0 5px var(--line-a)); }
+    :root[data-theme="dark"] .routing-mark .lit { filter:drop-shadow(0 0 5px #29dbea50); }
+    .routing-mark .chip { filter:drop-shadow(0 4px 14px var(--halo)); }
+    .routing-mark .trace { stroke:var(--border); }
+    .routing-mark .lit { stroke:url(#routingGradient); }
+    @media (max-height:540px) {
+      .routing-mark { width:230px; margin-bottom:.25rem; }
+      .empty { padding:0; }
+    }
+    .empty h2 { margin:0 0 .5rem; font-size:clamp(1.7rem,3.2vw,2.4rem); line-height:1.25; letter-spacing:-.04em; font-weight:650; color:var(--text); }
     .empty p { margin:0; }
     .message { display:flex; flex-direction:column; gap:.2rem; max-width:100%; }
     .message .role { color:var(--muted); font-size:.72rem; font-weight:600; letter-spacing:.02em; }
     .bubble { padding:0; overflow-wrap:anywhere; }
     .message.user { align-self:flex-end; max-width:min(620px,88%); }
-    .message.user .role { text-align:right; }
-    .message.user .bubble { padding:.65rem .9rem; background:var(--soft); border-radius:18px; border-bottom-right-radius:6px; }
+    .message.user .role { text-align:right; color:var(--accent); }
+    .message.assistant .role { color:var(--teal); }
+    .message.user .bubble { padding:.65rem .9rem; background:var(--soft); border:1px solid var(--border-soft); border-radius:18px; border-bottom-right-radius:6px; }
     .message.assistant { align-self:flex-start; width:100%; }
     .message.error .bubble { color:var(--danger); }
     .retry-btn { align-self:flex-start; margin-top:.2rem; padding:.25rem .6rem; border:1px solid var(--border); border-radius:8px; color:var(--muted); font-size:.78rem; }
@@ -107,7 +159,7 @@
     .pdf-attachment { margin:.5rem 0; border:1px solid var(--border); border-radius:10px; background:var(--surface); }
     .pdf-attachment summary { cursor:pointer; padding:.5rem .7rem; color:var(--muted); }
     .pdf-attachment pre { margin:0; padding:.6rem .75rem; max-height:16rem; overflow:auto; white-space:pre-wrap; border-top:1px solid var(--border-soft); }
-    .composer-wrap { padding:.5rem 1rem .75rem; background:var(--bg); min-height:0; overflow-y:auto; flex-shrink:1; }
+    .composer-wrap { padding:1rem 1rem .75rem; background:var(--bg); min-height:0; overflow-y:auto; flex-shrink:1; }
     .composer-inner { width:min(1080px,100%); margin:0 auto; }
     .attachments { display:flex; flex-wrap:wrap; gap:.35rem; padding-bottom:.5rem; }
     .attachments:empty { display:none; }
@@ -123,31 +175,34 @@
     .attachment-info .pdf-attachment { margin:0; border:0; }
     .attachment-info .pdf-attachment summary { padding:0; color:var(--text); cursor:pointer; }
     .attachment-chip button { padding:0 .25rem; border:none; color:var(--muted); }
-    .composer { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.35rem; align-items:end; background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:.45rem; box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.06); }
-    .composer:focus-within { border-color:#d4d4d8; }
+    .composer { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.35rem; align-items:end; background:var(--surface); border:1px solid var(--border); border-radius:20px; padding:.6rem; box-shadow:0 6px 26px var(--shadow); }
+    .composer:focus-within {
+      border-color:transparent; background:linear-gradient(var(--surface),var(--surface)) padding-box,var(--spectrum) border-box;
+      box-shadow:0 0 0 3px var(--glow),0 6px 28px var(--halo);
+    }
     .composer textarea { grid-column:1 / -1; min-height:2.4rem; max-height:40vh; border:none; box-shadow:none; resize:none; background:transparent; padding:.4rem .5rem; }
     .composer textarea:focus { outline:none; }
     .composer-tools, .composer-actions, #transcriptionControls:not([hidden]) { display:flex; align-items:center; gap:.2rem; }
-    .composer-button:not([hidden]) { display:grid; place-items:center; width:2.4rem; height:2.4rem; padding:0; border-radius:50%; color:#52525b; }
+    .composer-button:not([hidden]) { display:grid; place-items:center; width:2.4rem; height:2.4rem; padding:0; border-radius:50%; color:var(--secondary); }
     .composer-tools { flex-wrap:wrap; }
     #voiceCaption { max-height:30vh; overflow:auto; overflow-wrap:anywhere; }
     #voiceEnd { color:var(--danger); }
     .composer-button svg { display:block; }
-    #send { background:var(--text); color:var(--bg); border-color:var(--text); }
-    #send:hover { background:#333; border-color:#333; }
+    #send { background:linear-gradient(120deg,var(--button-a),var(--button-b)); color:var(--button-text); border:none; box-shadow:0 3px 12px var(--halo); }
+    #send:hover { filter:brightness(1.1); }
     #stop { color:var(--text); border-color:var(--border); }
-    #spokenTurn[aria-pressed="true"], #recordAudio[aria-pressed="true"] { color:var(--danger); background:#fef2f2; border-color:#fecaca; }
+    #spokenTurn[aria-pressed="true"], #recordAudio[aria-pressed="true"] { color:var(--danger); background:var(--danger-bg); border-color:var(--danger); }
     #voice:not([hidden]), #sendVoice:not([hidden]) { display:flex; gap:.3rem; padding:0 .6rem; width:auto; border-radius:999px; font-size:.8rem; }
     .composer-button .record-stop-icon, .composer-button[aria-pressed="true"] .record-icon { display:none; }
     .composer-button[aria-pressed="true"] .record-stop-icon { display:block; }
-    .transcription-status { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; color:#52525b; font-size:.75rem; padding:0 .55rem; }
+    .transcription-status { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; color:var(--secondary); font-size:.75rem; padding:0 .55rem; }
     #liveSpeechSelect { width:auto; max-width:100%; margin-top:.3rem; padding:.3rem .5rem; border-radius:1rem; font-size:.8rem; }
     #transcriptionStatus { overflow-wrap:anywhere; }
     #transcriptionStatus:not(:empty) { padding-top:.3rem; }
     #microphoneMeter { flex:none; width:60px; height:15px; margin-top:.3rem; opacity:.6; }
     .bottombar { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; margin-top:.45rem; }
     .model-picker { position:relative; }
-    .model-pick { max-width:260px; padding:.3rem .55rem; border:1px solid transparent; background:transparent; color:#3f3f46; border-radius:8px; font-size:.85rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .model-pick { max-width:260px; padding:.3rem .55rem; border:1px solid transparent; background:transparent; color:var(--secondary); border-radius:8px; font-size:.85rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .model-pick:hover { background:var(--soft); }
     .model-pop { position:fixed; width:min(460px, 82vw); background:var(--surface); border:1px solid var(--border); border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,.12); padding:.45rem; z-index:40; }
     #modelFilter { margin-bottom:.35rem; }
@@ -155,28 +210,38 @@
     .model-list-group { padding:.4rem .6rem .15rem; font-size:.72rem; font-weight:600; color:var(--muted); }
     .model-list-item { padding:.35rem .6rem .35rem 1.1rem; cursor:pointer; font-size:.85rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .model-list-item.active, .model-list-item:hover { background:var(--soft); }
-    .think-select { width:auto; max-width:120px; padding:.3rem .4rem; border:1px solid transparent; background:transparent; color:#3f3f46; border-radius:8px; font-size:.8rem; }
+    .think-select { width:auto; max-width:120px; padding:.3rem .4rem; border:1px solid transparent; background:transparent; color:var(--secondary); border-radius:8px; font-size:.8rem; }
     .think-select:hover { background:var(--soft); }
-    .model-state { padding:.2rem .5rem; border-radius:999px; background:var(--soft); color:#52525b; font-size:.75rem; white-space:nowrap; }
+    .model-state { padding:.2rem .5rem; border-radius:999px; background:var(--soft); color:var(--secondary); font-size:.75rem; white-space:nowrap; }
     .model-state.loaded { color:var(--ok); }
     .model-state.loading { color:var(--warn); }
     .model-state a { color:var(--accent); text-decoration:underline; }
-    .live-stats { color:#3f3f46; font-size:.75rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .live-stats { color:var(--secondary); font-size:.75rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
     .live-stats:empty { display:none; }
     .icon-button { padding:.35rem .55rem; line-height:1; color:var(--muted); }
     .icon-button svg, .chat-item button svg { display:block; }
     .hint { color:var(--muted); font-size:.75rem; margin-top:.35rem; text-align:center; }
     .chat-area { display:flex; flex:1; min-height:0; }
     .chat-col { flex:1; min-width:0; display:flex; flex-direction:column; min-height:0; }
-    .side-chart { width:170px; flex-shrink:0; display:flex; flex-direction:column; gap:.3rem; padding:.6rem .5rem; min-height:0; }
-    .side-chart.left { border-right:1px solid var(--border-soft); }
-    .side-chart.right { border-left:1px solid var(--border-soft); }
-    body:not(.show-charts) .side-chart { display:none; }
-    .side-head { display:flex; align-items:center; gap:.35rem; color:var(--muted); font-size:.75rem; }
-    .side-head .dot { width:.6rem; height:.6rem; border-radius:3px; background:#52525b; }
-    .side-hover { margin-left:auto; color:var(--muted); font-size:.7rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
-    .side-body { display:flex; flex:1; min-height:0; }
-    .side-body canvas { flex:1; min-width:0; cursor:crosshair; }
+    .token-charts { display:none; }
+    body.show-charts .token-charts {
+      flex:none; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.75rem;
+      padding:.75rem 1.25rem .4rem; border-bottom:1px solid var(--border-soft);
+      background:linear-gradient(115deg,var(--halo),transparent 44%,var(--glow)),var(--bg);
+    }
+    #statsToggle[aria-pressed="true"] { background:var(--active); color:var(--teal); }
+    .token-chart { color:var(--prefill); position:relative; }
+    .token-chart:last-child { color:var(--gen); }
+    .chart-heading { display:flex; align-items:center; gap:.45rem; font-size:.8rem; font-weight:600; }
+    .chart-heading svg { width:18px; height:14px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linejoin:round; }
+    .chart-heading output { margin-left:auto; color:var(--secondary); font-size:.75rem; font-weight:500; font-variant-numeric:tabular-nums; }
+    .token-chart canvas { display:block; width:100%; height:clamp(78px,12dvh,148px); cursor:crosshair; }
+    .chart-tip { position:absolute; width:7px; height:7px; border-radius:50%; transform:translate(-50%,-50%); pointer-events:none; background:currentColor; box-shadow:0 0 7px currentColor; }
+    .chart-tip.inspecting::after { content:""; position:absolute; left:3px; top:calc(3px + var(--guide-top)); height:var(--guide-height); border-left:1px dashed; }
+    @media (prefers-reduced-motion:no-preference) {
+      .token-chart.live .chart-tip::before { content:""; position:absolute; inset:0; border-radius:50%; border:1px solid; animation:chartPing 1.5s ease-out infinite; }
+      @keyframes chartPing { to { transform:scale(3.6); opacity:0; } }
+    }
     #statsCount:not(:empty) { text-align:right; padding:.15rem 1rem .3rem; color:var(--muted); font-size:.75rem; }
     .topo-panel { display:none; width:min(1080px,100%); margin:.4rem auto 0; border:1px solid var(--border); border-radius:12px; background:var(--surface); padding:.6rem .9rem; font-size:.8rem; }
     .topo-panel.open { display:block; }
@@ -214,7 +279,10 @@
     .legend { display:inline-flex; align-items:center; gap:.3rem; }
     .legend i { width:.7rem; height:.7rem; border-radius:3px; display:inline-block; }
     .settings-panel { width:min(440px,calc(100% - 2rem)); max-height:calc(100dvh - 2rem); margin:auto; padding:1.25rem; overflow:auto; overscroll-behavior:contain; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:16px; box-shadow:0 12px 48px rgba(0,0,0,.2); }
-    .settings-panel::backdrop { background:rgba(0,0,0,.52); }
+    .settings-panel::backdrop { background:rgba(2,10,24,.56); backdrop-filter:blur(4px); }
+    .settings-panel :is(input:not([type=checkbox],[type=range]),textarea,select) { background:var(--bg); }
+    #settingsPanel .settings-header { background:linear-gradient(100deg,var(--glow),transparent 60%,var(--halo)); }
+    .settings-grid h3::before { content:""; display:inline-block; width:3px; height:.85em; border-radius:2px; margin-right:.5rem; vertical-align:-.03em; background:var(--spectrum); }
     .exchange-panel { width:min(940px,calc(100% - 2rem)); }
     .exchange-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
     .exchange-bodies { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:.8rem; margin:.65rem 0; }
@@ -238,34 +306,42 @@
     #settingsPanel[open] { display:flex; flex-direction:column; }
     #settingsPanel .settings-header { margin:0; padding:.85rem 1.5rem; border-bottom:1px solid var(--border); }
     #settingsTitle { font-size:1.15rem; }
+    .appearance { display:flex; align-items:center; gap:.55rem; padding:.65rem 1.5rem; border-bottom:1px solid var(--border-soft); }
+    .appearance label { margin:0; font-size:.82rem; color:var(--secondary); }
+    .appearance select { width:auto; padding:.25rem .4rem; font-size:.82rem; }
+    .appearance .remember { margin-left:auto; }
+    @media (max-width:480px) {
+      .appearance { padding:.55rem 1rem; flex-wrap:wrap; gap:.4rem; }
+      .appearance select { max-width:6rem; }
+    }
     .settings-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); overflow:auto; overscroll-behavior:contain; }
     .settings-grid section { min-width:0; padding:1rem 1.5rem; }
     .settings-grid section:nth-child(even) { border-left:1px solid var(--border-soft); }
     .settings-grid section:nth-child(n+3) { border-top:1px solid var(--border-soft); }
     .settings-grid h3 { margin:0 0 .45rem; font-size:.95rem; }
-    .settings-grid label { margin:.55rem 0 .2rem; color:#3f3f46; font-weight:500; }
+    .settings-grid label { margin:.55rem 0 .2rem; color:var(--secondary); font-weight:500; }
     .settings-grid .remember { display:flex; align-items:center; margin:.35rem 0; gap:.55rem; font-weight:400; }
     .settings-grid .remember:has(:disabled) { color:var(--muted); }
-    .settings-grid .hint { margin:.2rem 0; text-align:left; line-height:1.4; color:#666671; overflow-wrap:anywhere; }
+    .settings-grid .hint { margin:.2rem 0; text-align:left; line-height:1.4; color:var(--muted); overflow-wrap:anywhere; }
     .settings-grid :is(input,textarea,select) { accent-color:var(--accent); padding:.38rem .6rem; border-radius:8px; }
     .settings-grid textarea { display:block; min-height:4rem; }
     .settings-grid input[type=range] { display:block; margin:.25rem 0; padding:0; }
     .settings-grid label span { float:right; color:var(--accent); font-variant-numeric:tabular-nums; }
     .stall-options,.settings-actions { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
     .stall-options { margin-top:.65rem; }
-    .connection { display:flex; align-items:center; gap:.45rem; font-size:.8rem; color:#52525b; }
+    .connection { display:flex; align-items:center; gap:.45rem; font-size:.8rem; color:var(--secondary); }
     .connection::before { content:""; flex:none; width:.5rem; height:.5rem; border-radius:50%; background:var(--muted); }
-    .connection[data-state="online"]::before { background:var(--ok); }
+    .connection[data-state="online"]::before { background:var(--ok); box-shadow:0 0 0 3px var(--glow),0 0 9px var(--glow); }
     .connection[data-state="offline"]::before,.connection[data-state="denied"]::before { background:var(--danger); }
     .connection[data-state="missing"]::before { background:var(--warn); }
     #connectionState { margin-top:.8rem; }
-    #connectionSummary { margin-right:auto; }
-    .stall-options { color:#3f3f46; font-size:.8rem; }
+    #connectionSummary { margin-right:auto; flex:none; white-space:nowrap; }
+    .stall-options { color:var(--secondary); font-size:.8rem; }
     #stallSeconds { width:4.5rem; padding:.2rem .4rem; }
     .settings-actions { justify-content:space-between; padding:.75rem 1.5rem; border-top:1px solid var(--border); background:var(--sidebar); }
     #settingsPanel button { padding:.35rem .75rem; font-size:.82rem; font-weight:500; }
     #settingsPanel button:hover { background:var(--soft); }
-    #settingsPanel #clearChats:hover { background:#fff1f0; }
+    #settingsPanel #clearChats:hover { background:var(--danger-bg); }
     @media (max-width:760px) {
       .settings-grid { grid-template-columns:minmax(0,1fr); }
       .settings-grid section,.settings-actions,#settingsPanel .settings-header { padding:.8rem 1rem; }
@@ -281,12 +357,25 @@
     .logs-head label { margin:0; color:var(--code-text); display:flex; gap:.3rem; align-items:center; font-size:.78rem; }
     .logs-head input { width:auto; }
     #logLines { flex:1; margin:0; padding:.5rem .75rem; overflow:auto; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
-    @media (max-width:900px) {
-      .side-chart { display:none; }
+    @media (max-width:680px), (max-height:560px) {
+      body.show-charts .token-charts { gap:.8rem; padding:.45rem .7rem .2rem; }
+      .chart-heading { font-size:.72rem; column-gap:.25rem; flex-wrap:wrap; min-height:2.1rem; align-content:center; }
+      .chart-heading output { font-size:.68rem; }
+      .chart-heading svg { display:none; }
+      .token-chart canvas { height:clamp(58px,10dvh,85px); }
     }
     @media (max-width:760px) {
       .app, body.sidebar-hidden .app { grid-template-columns:1fr; }
       main { grid-column:1; }
+      .project-header { padding:0 .5rem; gap:.3rem; height:44px; }
+      .theme-picker button { width:32px; height:30px; }
+      .project-header a { flex:none; width:30px; height:32px; }
+      #routerVersion:not(:empty) { padding-left:.4rem; margin-left:0; }
+      #connectionSummary { font-size:.75rem; }
+      .composer-wrap { padding:.65rem .65rem .4rem; }
+      .bottombar { gap:.15rem; }
+      .model-pick { max-width:42vw; }
+      .empty p { font-size:.86rem; }
       #expandSidebar { display:inline-flex !important; }
       aside { position:fixed; top:0; bottom:0; left:0; width:260px; z-index:20; transform:translateX(-105%); transition:transform .18s ease; box-shadow:12px 0 32px rgba(0,0,0,.08); }
       aside.open { transform:none; }
@@ -298,6 +387,29 @@
   <meta name="trunk-page-reader" content="off">
 </head>
 <body data-transcription-model="">
+  <template id="routingMark">
+    <svg class="routing-mark" viewBox="0 0 440 110" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <defs>
+        <linearGradient id="routingGradient" gradientUnits="userSpaceOnUse" x1="120" x2="320">
+          <stop stop-color="var(--line-a)"/><stop offset="1" stop-color="var(--line-b)"/>
+        </linearGradient>
+      </defs>
+      <path class="trace" d="M0 55h440M43 18h66q12 0 12 12v50q0 12-12 12H43M397 18h-66q-12 0-12 12v50q0 12 12 12h66" stroke-dasharray="2 6"/>
+      <g class="lit">
+        <path d="M47 55h346M85 18h24q12 0 12 12t12 12h51M85 92h24q12 0 12-12t12-12h51M355 18h-24q-12 0-12 12t-12 12h-51M355 92h-24q-12 0-12-12t-12-12h-51"/>
+        <g fill="var(--bg)">
+          <circle cx="47" cy="55" r="4"/><circle cx="85" cy="18" r="4"/><circle cx="85" cy="92" r="4"/>
+          <circle cx="393" cy="55" r="4"/><circle cx="355" cy="18" r="4"/><circle cx="355" cy="92" r="4"/>
+        </g>
+        <rect class="chip" x="182" y="17" width="76" height="76" rx="21" fill="var(--surface)" stroke-width="2.5"/>
+      </g>
+      <g fill="url(#routingGradient)" class="signal"><circle cx="152" cy="42" r="3"/><circle cx="99" cy="55" r="2.5"/><circle cx="291" cy="68" r="3"/><circle cx="347" cy="55" r="2.5"/></g>
+      <g stroke="var(--teal)" fill="var(--surface)" stroke-width="3">
+        <path d="M204 44h32l-16 24Z" stroke="var(--secondary)"/>
+        <circle cx="204" cy="44" r="5.5"/><circle cx="236" cy="44" r="5.5" stroke="var(--accent)"/><circle cx="220" cy="68" r="5.5"/>
+      </g>
+    </svg>
+  </template>
   <div class="app">
     <aside id="sidebar">
       <div class="sidebar-header">
@@ -319,6 +431,11 @@
     <main>
       <header class="project-header">
         <span id="connectionSummary" class="connection"></span>
+        <div class="theme-picker" role="group" aria-label="Theme">
+          <button type="button" data-mode="light" title="Light theme" aria-label="Light theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+          <button type="button" data-mode="system" title="Use system theme" aria-label="Use system theme"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></svg></button>
+          <button type="button" data-mode="dark" title="Dark theme" aria-label="Dark theme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 1 1 11 3a7.5 7.5 0 0 0 10 10Z"/></svg></button>
+        </div>
         <span id="routerVersion"></span>
         <a href="https://github.com/cz-jcode/llama-trunk" target="_blank" rel="noopener noreferrer" aria-label="llama-trunk on GitHub" title="GitHub">
           <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -326,11 +443,25 @@
           </svg>
         </a>
       </header>
-      <div class="chat-area">
-        <div class="side-chart left">
-          <div class="side-head"><span class="dot" style="background:var(--prefill)"></span><span>prefill</span><span id="prefillHover" class="side-hover"></span></div>
-          <div class="side-body"><canvas id="prefillCanvas"></canvas></div>
+      <div class="token-charts">
+        <div class="token-chart">
+          <div class="chart-heading">
+            <svg viewBox="0 0 18 14" aria-hidden="true"><path d="M1 12l4-7 4 4 4-7 4 5"/></svg>
+            Prefill <output id="prefillHover" aria-live="off"></output>
+          </div>
+          <canvas id="prefillCanvas" aria-label="Input tokens per 10 seconds over five minutes"></canvas>
+          <span class="chart-tip"></span>
         </div>
+        <div class="token-chart">
+          <div class="chart-heading">
+            <svg viewBox="0 0 18 14" aria-hidden="true"><path d="M1 12l4-7 4 4 4-7 4 5"/></svg>
+            Generation <output id="genHover" aria-live="off"></output>
+          </div>
+          <canvas id="genCanvas" aria-label="Generated tokens per 10 seconds over five minutes"></canvas>
+          <span class="chart-tip"></span>
+        </div>
+      </div>
+      <div class="chat-area">
         <div class="chat-col">
           <div class="chat-scroll"><div id="messages" class="messages"></div></div>
           <div class="composer-wrap">
@@ -400,10 +531,6 @@
             </div>
           </div>
         </div>
-        <div class="side-chart right">
-          <div class="side-head"><span class="dot" style="background:var(--gen)"></span><span>generation</span><span id="genHover" class="side-hover"></span></div>
-          <div class="side-body"><canvas id="genCanvas"></canvas></div>
-        </div>
       </div>
       <div id="statsCount"></div>
       <div id="logsDrawer" class="logs-drawer">
@@ -428,6 +555,15 @@
   </dialog>
   <dialog id="settingsPanel" closedby="any" class="settings-panel" aria-labelledby="settingsTitle">
     <div class="settings-header"><strong id="settingsTitle">Settings</strong><button type="button" id="closeSettings" class="icon-button" title="Close (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg></button></div>
+    <div class="appearance">
+      <label for="themeSetting">Theme</label>
+      <select id="themeSetting">
+        <option value="dark">Dark</option>
+        <option value="light">Light</option>
+        <option value="system">System</option>
+      </select>
+      <label class="remember"><input id="chartSetting" type="checkbox"> Token charts</label>
+    </div>
     <div class="settings-grid">
       <section>
         <h3>Connection</h3>
@@ -537,6 +673,46 @@
   </dialog>
   <script>
     const $ = (id) => document.getElementById(id);
+    const UI_KEY = "local-model-gateway-chat-ui";
+    const systemDark = matchMedia("(prefers-color-scheme: dark)");
+    const themeButtons = document.querySelectorAll(".theme-picker button");
+    function applyTheme(mode) {
+      const theme = mode === "light" || mode === "system" ? mode : "dark";
+      $("themeSetting").value = theme;
+      document.documentElement.dataset.theme = theme === "system" ? (systemDark.matches ? "dark" : "light") : theme;
+      for (const button of themeButtons) button.setAttribute("aria-pressed", String(button.dataset.mode === theme));
+    }
+    function applyCharts(visible) {
+      document.body.classList.toggle("show-charts", visible);
+      $("chartSetting").checked = visible;
+      $("statsToggle").setAttribute("aria-pressed", String(visible));
+    }
+    function saveUiState() {
+      try {
+        localStorage.setItem(UI_KEY, JSON.stringify({
+          sidebarHidden: document.body.classList.contains("sidebar-hidden"),
+          theme: $("themeSetting").value,
+          charts: $("chartSetting").checked,
+        }));
+      } catch {}
+    }
+    let ui;
+    try { ui = JSON.parse(localStorage.getItem(UI_KEY)); } catch {}
+    applyTheme(ui?.theme);
+    applyCharts(ui?.charts === true);
+    if (ui?.sidebarHidden && window.innerWidth > 760) document.body.classList.add("sidebar-hidden");
+
+    function changeTheme(mode) {
+      applyTheme(mode);
+      saveUiState();
+      renderChart();
+    }
+    for (const button of themeButtons) button.onclick = () => changeTheme(button.dataset.mode);
+    $("themeSetting").onchange = () => changeTheme($("themeSetting").value);
+    systemDark.addEventListener("change", () => {
+      if ($("themeSetting").value === "system") { applyTheme("system"); renderChart(); }
+    });
+
     $("brandLogo").src = document.querySelector('link[rel="icon"]').href;
     const IMAGE_SEND_LIMIT = 1536 * 1024;
     const FILE_LIMIT = 10 * 1024 * 1024;
@@ -562,7 +738,6 @@
       thinkingSetting:"Thinking",
       webTool:"Web: {name}", topoTitle:"Topology", topoLocal:"no model", topoCatalogUnavailable:"model list unavailable", topoHomeDown:"home unreachable", topoHardware:"Hardware", topoOpenUI:"Open node UI", topoNodeLogs:"Logs", recentChats:"Recent", olderChats:"Older",
       exportChat:"Export chat",
-      chartTitle:"Speeds over time", legendPrefill:"prefill", legendGen:"generation",
       logFollow:"follow", logClear:"Clear",
       modelUnknown:"Model: unknown", modelLoaded:"Model: loaded", modelLoading:"Model: loading…",
       modelNotLoaded:"Model: not loaded", modelStateUnknown:"Model: state unavailable",
@@ -587,7 +762,7 @@
       bottomStats:"↑ {prefill} · ↓ {gen} · {tps} t/s",
       modelFirst:"Load the models first.",
       statLine:"{time} · {model} · prefill {prefill} tok ({prefillTps} t/s) · generation {gen} tok ({genTps} t/s)",
-      statsEmpty:"No answers yet.", statsModels:"requests: {n}",
+      statsModels:"requests: {n}",
       logsUnavailable:"Logs unavailable: {msg}", logsLocal:"Logs are local to this machine only.",
       removeAttachment:"Remove attachment", deleteChat:"Delete chat",
       refreshModels:"Load models", logsToggle:"Model logs", statsToggle:"Charts",
@@ -1017,7 +1192,7 @@
           const samples = new Float32Array(analyser.fftSize);
           const step = width / levels.length;
           let last = -Infinity;
-          drawing.fillStyle = "#52525b";
+          drawing.fillStyle = getComputedStyle(canvas).getPropertyValue("--teal");
           canvas.hidden = false;
           function draw(now) {
             if (now - last >= 60) {
@@ -2530,7 +2705,7 @@
         title.textContent = "How can I help?";
         const hint = document.createElement("p");
         hint.textContent = "Attach files, or paste an image from the clipboard.";
-        empty.append(title, hint);
+        empty.append($("routingMark").content.cloneNode(true), title, hint);
         $("messages").replaceChildren(empty);
       }
       for (const stream of activeStreams) {
@@ -3212,99 +3387,118 @@
 
     // ── Stats chart ───────────────────────────
 
-    function allStats() {
-      const out = [];
-      for (const chat of readChats()) {
-        for (const message of chat.messages || []) {
-          if (message.stats) out.push({ ...message.stats, chatTitle: chat.title });
-        }
-      }
-      out.sort((a, b) => a.ts - b.ts);
-      return out.slice(-STATS_LIMIT);
-    }
+    // One point per ten-second bucket. Completed requests use their finish
+    // time. In-flight counts preview the current bucket until the reply ends.
+    const CHART_BUCKET_MS = 10000, CHART_INTERVALS = 30;
     function chartStats() {
-      const stats = allStats();
-      const live = activeLive();
-      if (live && live.startAt) {
-        const now = performance.now();
+      const stats = [];
+      for (const chat of chats) {
+        for (const message of chat.messages || []) if (message.stats) stats.push(message.stats);
+      }
+      stats.sort((a, b) => a.ts - b.ts);
+      for (const { live, assistant } of activeStreams) {
+        if (!live || assistant?.stats) continue;
         stats.push({
-          ts: Date.now(), model: $("model").value,
-          prompt: live.prefillTotal || null, completion: live.genTok,
-          firstTokenMs: live.firstTokAt ? live.firstTokAt - live.startAt : null,
-          genMs: live.firstTokAt ? now - live.firstTokAt : null,
+          ts: Date.now(), completion: live.genTok,
+          prompt: live.firstTokAt ? live.prefillTotal : live.prefillDone,
         });
       }
-      return stats;
+      return stats.slice(-STATS_LIMIT);
     }
-    // Waterfall: one 2 px row per 10 s bucket (+1 px gap), newest on top,
-    // monochrome ink; hovering a row shows its exact value — no clicking.
-    const CHART_BUCKET_MS = 10000, CHART_ROW_PX = 3;
-    function drawChartCell(canvas, stats, kind, mirror) {
+
+    const compactCount = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+    function drawTokenChart(canvas, label, values, newest, live) {
+      const width = canvas.clientWidth, height = canvas.clientHeight;
+      if (!width || !height) return;
       const dpr = window.devicePixelRatio || 1;
-      const width = canvas.clientWidth || 160, height = canvas.clientHeight || 300;
-      canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
       const ctx = canvas.getContext("2d");
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = "#8e8e8e"; ctx.font = "10px sans-serif";
-      ctx.textAlign = mirror ? "right" : "left";
-      ctx.fillText(kind === "prefill" ? t("legendPrefill") : t("legendGen"), mirror ? width - 2 : 2, 10);
-      ctx.textAlign = "left";
-      const now = Date.now();
-      const rows = Math.floor((height - 14) / CHART_ROW_PX);
-      const oldest = now - rows * CHART_BUCKET_MS;
-      const tokensOf = kind === "prefill" ? (s) => s.prompt || 0 : (s) => s.completion || 0;
-      const sums = new Map();
-      for (const s of stats) {
-        if (s.ts < oldest || s.ts > now) continue;
-        const key = Math.floor(s.ts / CHART_BUCKET_MS);
-        sums.set(key, (sums.get(key) || 0) + tokensOf(s));
+      ctx.scale(dpr, dpr);
+      const palette = getComputedStyle(canvas);
+      const ink = palette.color;
+      const left = 35, right = width - 13, top = 10, bottom = height - 19;
+      const step = (right - left) / CHART_INTERVALS;
+      const maximum = Math.max(1, ...values);
+      const unit = 10 ** Math.floor(Math.log10(maximum));
+      const peak = Math.ceil(maximum / unit * 2) * unit / 2;
+      const x = i => left + i * step;
+      const y = n => bottom - n / peak * (bottom - top);
+      ctx.font = "10px system-ui";
+      ctx.fillStyle = palette.getPropertyValue("--muted");
+      ctx.strokeStyle = palette.getPropertyValue("--border-soft");
+      ctx.beginPath();
+      ctx.textAlign = "right";
+      for (const n of [0, peak / 2, peak]) {
+        ctx.moveTo(left, y(n)); ctx.lineTo(right, y(n));
+        if (Number.isInteger(n)) ctx.fillText(compactCount.format(n), left - 5, y(n) + 3);
       }
-      ctx.strokeStyle = "#ececec"; ctx.lineWidth = 1;
-      for (let k = Math.ceil(oldest / 60000); k * 60000 <= now; k += 1) {
-        const y = 12 + Math.round((now - k * 60000) / CHART_BUCKET_MS) * CHART_ROW_PX + 0.5;
-        ctx.beginPath();
-        ctx.moveTo(mirror ? width - 8 : 0, y);
-        ctx.lineTo(mirror ? width : 8, y);
-        ctx.stroke();
-      }
-      if (!sums.size) return;
-      const max = Math.max(1, ...sums.values());
-      ctx.fillStyle = "#52525b";
-      for (const [key, value] of sums) {
-        const y = 12 + Math.floor((now - key * CHART_BUCKET_MS) / CHART_BUCKET_MS) * CHART_ROW_PX;
-        const len = Math.max(2, Math.round((value / max) * (width - 6)));
-        ctx.fillRect(mirror ? width - 2 - len : 2, y, len, 2);
-      }
-      ctx.fillStyle = "#8e8e8e";
-      ctx.textAlign = mirror ? "left" : "right";
-      ctx.fillText(max.toFixed(0) + " tok/10s", mirror ? 2 : width - 2, 10);
-      ctx.textAlign = "left";
-    }
-    function renderChart() {
-      const stats = chartStats();
-      $("statsCount").textContent = stats.length ? t("statsModels", { n: stats.length }) : "";
-      drawChartCell($("prefillCanvas"), stats, "prefill", false);
-      drawChartCell($("genCanvas"), stats, "gen", true);
-    }
-    function attachChartHover(canvas, labelId) {
-      const kind = canvas.id === "prefillCanvas" ? "prefill" : "gen";
-      const tokensOf = kind === "prefill" ? (s) => s.prompt || 0 : (s) => s.completion || 0;
-      canvas.onmousemove = (event) => {
-        const rect = canvas.getBoundingClientRect();
-        const time = Date.now() - (Math.max(0, event.clientY - rect.top - 12) / CHART_ROW_PX) * CHART_BUCKET_MS;
-        const bucket = Math.floor(time / CHART_BUCKET_MS) * CHART_BUCKET_MS;
-        let sum = 0;
-        for (const s of chartStats()) {
-          if (Math.floor(s.ts / CHART_BUCKET_MS) * CHART_BUCKET_MS === bucket) sum += tokensOf(s);
+      ctx.textAlign = "center";
+      for (let i = 0; i <= CHART_INTERVALS; i += 6) {
+        ctx.moveTo(x(i), top); ctx.lineTo(x(i), bottom);
+        if (width >= 240 || i === 0 || i === CHART_INTERVALS) {
+          ctx.fillText(i === CHART_INTERVALS ? "Now" : "−" + (CHART_INTERVALS - i) / 6 + "m", x(i), height - 3);
         }
-        const label = $(labelId);
-        label.textContent = sum
-          ? new Date(bucket).toLocaleTimeString("en-GB") + " · " + sum
-          : "";
-      };
-      canvas.onmouseleave = () => { $(labelId).textContent = ""; };
+      }
+      ctx.stroke();
+
+      // Horizontal tangents prevent overshoot between measured values.
+      const line = new Path2D();
+      line.moveTo(left, y(values[0]));
+      for (let i = 1; i < values.length; i++) {
+        const mid = x(i) - step / 2;
+        line.bezierCurveTo(mid, y(values[i - 1]), mid, y(values[i]), x(i), y(values[i]));
+      }
+      const area = new Path2D(line);
+      area.lineTo(right, bottom); area.lineTo(left, bottom); area.closePath();
+      const fill = ctx.createLinearGradient(0, top, 0, bottom);
+      fill.addColorStop(0, ink);
+      fill.addColorStop(1, "transparent");
+      ctx.globalAlpha = .32;
+      ctx.fillStyle = fill; ctx.fill(area);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = ink; ctx.lineWidth = 1.8;
+      ctx.shadowColor = ink; ctx.shadowBlur = 4;
+      ctx.stroke(line);
+      ctx.shadowBlur = 0;
+      const tip = canvas.nextElementSibling;
+      function readout() {
+        const pointer = Number(canvas.dataset.pointerX);
+        const hovering = Number.isFinite(pointer);
+        const index = hovering ? Math.max(0, Math.min(CHART_INTERVALS, Math.round((pointer - left) / step))) : CHART_INTERVALS;
+        tip.style.left = x(index) + "px";
+        tip.style.top = canvas.offsetTop + y(values[index]) + "px";
+        tip.style.setProperty("--guide-height", (bottom - top) + "px");
+        tip.style.setProperty("--guide-top", (top - y(values[index])) + "px");
+        tip.classList.toggle("inspecting", hovering);
+        canvas.parentElement.classList.toggle("live", live && !hovering);
+        const time = new Date((newest - CHART_INTERVALS + index) * CHART_BUCKET_MS);
+        label.textContent = hovering
+          ? time.toLocaleTimeString("en-GB") + " · " + values[index].toLocaleString()
+          : values[index].toLocaleString() + " tok/10s";
+      }
+      canvas.onpointermove = event => { canvas.dataset.pointerX = event.offsetX; readout(); };
+      canvas.onpointerleave = () => { delete canvas.dataset.pointerX; readout(); };
+      readout();
     }
+
+    function renderChart() {
+      if (!$("chartSetting").checked) { $("statsCount").textContent = ""; return; }
+      const stats = chartStats();
+      const newest = Math.floor(Date.now() / CHART_BUCKET_MS);
+      const prompt = Array(CHART_INTERVALS + 1).fill(0);
+      const completion = Array(CHART_INTERVALS + 1).fill(0);
+      for (const s of stats) {
+        const index = CHART_INTERVALS + Math.floor(s.ts / CHART_BUCKET_MS) - newest;
+        if (index < 0 || index > CHART_INTERVALS) continue;
+        prompt[index] += s.prompt || 0;
+        completion[index] += s.completion || 0;
+      }
+      $("statsCount").textContent = stats.length ? t("statsModels", { n: stats.length }) : "";
+      drawTokenChart($("prefillCanvas"), $("prefillHover"), prompt, newest, activeStreams.some(s => s.live && !s.live.firstTokAt));
+      drawTokenChart($("genCanvas"), $("genHover"), completion, newest, activeStreams.some(s => s.live?.firstTokAt));
+    }
+    new ResizeObserver(renderChart).observe(document.querySelector(".token-charts"));
 
     // ── Logs drawer ───────────────────────────
 
@@ -3384,10 +3578,6 @@
     $("chatSearch").onkeydown = (event) => {
       if (event.key === "Escape") { event.preventDefault(); $("chatSearch").value = ""; $("chatSearch").hidden = true; renderChats(); }
     };
-    const UI_KEY = "local-model-gateway-chat-ui";
-    function saveUiState() {
-      try { localStorage.setItem(UI_KEY, JSON.stringify({ sidebarHidden: document.body.classList.contains("sidebar-hidden") })); } catch {}
-    }
     function updateSidebarTitle() {
       $("collapseSidebar").title = document.body.classList.contains("sidebar-hidden") ? "Expand panel" : "Collapse panel";
     }
@@ -3493,12 +3683,13 @@
     $("stallGuard").onchange = saveSettings;
     $("stallSeconds").onchange = saveSettings;
     $("exportChat").onclick = exportChat;
-    $("statsToggle").onclick = () => {
-      document.body.classList.toggle("show-charts");
+    function changeCharts(visible) {
+      applyCharts(visible);
+      saveUiState();
       renderChart();
-    };
-    attachChartHover($("prefillCanvas"), "prefillHover");
-    attachChartHover($("genCanvas"), "genHover");
+    }
+    $("statsToggle").onclick = () => changeCharts(!$("chartSetting").checked);
+    $("chartSetting").onchange = () => changeCharts($("chartSetting").checked);
     let topoTimer = null;
     function topoIcon(info) {
       const NS = "http://www.w3.org/2000/svg";
@@ -3821,10 +4012,6 @@
       $("rememberKey").checked = Boolean(rememberedKey);
       $("apiKey").value = sessionStorage.getItem(SESSION_KEY) || rememberedKey;
       loadSettings();
-      try {
-        const ui = JSON.parse(localStorage.getItem(UI_KEY) || "{}");
-        if (ui.sidebarHidden && window.innerWidth > 760) document.body.classList.add("sidebar-hidden");
-      } catch {}
       updateSidebarTitle();
       applyThinkingToModel();
       renderChart();
