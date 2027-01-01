@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -75,7 +74,6 @@ func (s *Supervisor) run(t execTarget) {
 			p.label = t.label
 			p.done = make(chan struct{})
 			s.procs = append(s.procs, p)
-			writeExecPid(t.label, p.cmd.Process.Pid)
 		}
 		s.mu.Unlock()
 		if err == nil {
@@ -273,13 +271,6 @@ func execPidFile(label string) string {
 		return '_'
 	}, label)
 	return filepath.Join(".run", "exec-"+safe+".pid")
-}
-
-func writeExecPid(label string, pid int) {
-	if err := os.MkdirAll(".run", 0o755); err != nil {
-		return
-	}
-	_ = os.WriteFile(execPidFile(label), []byte(strconv.Itoa(pid)), 0o644)
 }
 
 func removeExecPid(label string) {

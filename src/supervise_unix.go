@@ -3,10 +3,13 @@
 package main
 
 import (
+	"bytes"
+	"crypto/rand"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -24,8 +27,16 @@ func startExec(t execTarget, output io.Writer) (*managedProc, error) {
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Stdout, cmd.Stderr = output, output
+	var marker string
+	if runtime.GOOS == "linux" {
+		marker = rand.Text()
+		cmd.Env = append(os.Environ(), execMarker+marker)
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, err
+	}
+	if marker != "" {
+		writeExecPid(t.label, cmd.Process.Pid, os.Getpid(), marker)
 	}
 	return &managedProc{cmd: cmd, stop: func(force bool) {
 		sig := syscall.SIGTERM
@@ -37,35 +48,52 @@ func startExec(t execTarget, output io.Writer) (*managedProc, error) {
 	}}, nil
 }
 
-// killStaleExec terminates a backend left behind by a router run that died
-// without a graceful stop. It only kills when the recorded PID still belongs
-// to the same executable, so PID reuse cannot take down an unrelated process.
+// A per-launch marker survives exec wrappers such as env and distinguishes
+// processes even when the kernel reuses a PID for the same executable.
+const execMarker = "LLAMA_TRUNK_EXEC_ID="
+
+func writeExecPid(label string, pid, owner int, marker string) {
+	if err := os.MkdirAll(".run", 0o755); err != nil {
+		return
+	}
+	data := fmt.Sprintf("%d %d %s", pid, owner, marker)
+	_ = os.WriteFile(execPidFile(label), []byte(data), 0o600)
+}
+
+func hasExecMarker(pid int, marker string) bool {
+	env, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/environ")
+	return err == nil && bytes.Contains(append([]byte{0}, env...), []byte("\x00"+execMarker+marker+"\x00"))
+}
+
 func killStaleExec(t execTarget) bool {
+	if runtime.GOOS != "linux" {
+		return false
+	}
 	raw, err := os.ReadFile(execPidFile(t.label))
 	if err != nil {
 		return false
 	}
+	var pid, owner int
+	var marker string
+	if _, err := fmt.Sscan(string(raw), &pid, &owner, &marker); err != nil || pid <= 1 || owner <= 0 {
+		return false
+	}
+	if syscall.Kill(owner, 0) != syscall.ESRCH {
+		return false
+	}
+	if !hasExecMarker(pid, marker) {
+		return false
+	}
 	removeExecPid(t.label)
-	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
-	if err != nil || pid <= 1 {
+	if syscall.Kill(-pid, syscall.SIGTERM) != nil {
 		return false
 	}
-	cmdline, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
-	if err != nil {
-		return false // the process is already gone
-	}
-	if argv0 := strings.SplitN(string(cmdline), "\x00", 2)[0]; argv0 == "" ||
-		filepath.Base(argv0) != filepath.Base(t.args[0]) {
-		return false
-	}
-	_ = syscall.Kill(-pid, syscall.SIGTERM)
 	deadline := time.Now().Add(1500 * time.Millisecond)
 	for time.Now().Before(deadline) {
-		if syscall.Kill(pid, 0) != nil {
+		if !hasExecMarker(pid, marker) {
 			return true
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	_ = syscall.Kill(-pid, syscall.SIGKILL)
-	return true
+	return !hasExecMarker(pid, marker) || syscall.Kill(-pid, syscall.SIGKILL) == nil
 }

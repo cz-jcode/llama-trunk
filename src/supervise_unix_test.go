@@ -1,4 +1,4 @@
-//go:build unix
+//go:build linux
 
 package main
 
@@ -10,15 +10,23 @@ import (
 	"time"
 )
 
-func startStaleSleep(t *testing.T, label string) *exec.Cmd {
+func startStaleSleep(t *testing.T, label string, owner int, marker string) *exec.Cmd {
 	t.Helper()
+	t.Chdir(t.TempDir())
 	proc := exec.Command("/bin/sleep", "300")
 	// The supervisor starts children in their own group; -pid kills need it.
+	proc.Env = append(os.Environ(), execMarker+"test-marker")
 	proc.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := proc.Start(); err != nil {
 		t.Skip("/bin/sleep unavailable:", err)
 	}
-	writeExecPid(label, proc.Process.Pid)
+	t.Cleanup(func() {
+		if proc.ProcessState == nil {
+			_ = proc.Process.Kill()
+			_ = proc.Wait()
+		}
+	})
+	writeExecPid(label, proc.Process.Pid, owner, marker)
 	return proc
 }
 
@@ -33,8 +41,11 @@ func reapOrDie(t *testing.T, proc *exec.Cmd) {
 	}
 }
 
+// Linux reserves at most 2^22 PIDs. Simulate an owner that no longer exists.
+const absentOwnerPID = 1 << 23
+
 func TestKillStaleExec(t *testing.T) {
-	proc := startStaleSleep(t, "stale-node")
+	proc := startStaleSleep(t, "stale-node", absentOwnerPID, "test-marker")
 	if !killStaleExec(execTarget{label: "stale-node", args: []string{"/bin/sleep", "300"}}) {
 		t.Fatal("stale exec was not killed")
 	}
@@ -45,9 +56,8 @@ func TestKillStaleExec(t *testing.T) {
 }
 
 func TestKillStaleExecKeepsUnrelated(t *testing.T) {
-	proc := startStaleSleep(t, "other-node")
-	defer func() { _ = proc.Process.Kill(); _ = proc.Wait() }()
-	if killStaleExec(execTarget{label: "other-node", args: []string{"/bin/false"}}) {
+	proc := startStaleSleep(t, "other-node", absentOwnerPID, "different-marker")
+	if killStaleExec(execTarget{label: "other-node", args: []string{"/bin/sleep", "300"}}) {
 		t.Fatal("unrelated process was killed")
 	}
 	if syscall.Kill(proc.Process.Pid, 0) != nil {
@@ -55,7 +65,15 @@ func TestKillStaleExecKeepsUnrelated(t *testing.T) {
 	}
 }
 
+func TestKillStaleExecKeepsLiveOwner(t *testing.T) {
+	startStaleSleep(t, "live-node", os.Getpid(), "test-marker")
+	if killStaleExec(execTarget{label: "live-node"}) {
+		t.Fatal("killed a backend owned by a running router")
+	}
+}
+
 func TestKillStaleExecNoFile(t *testing.T) {
+	t.Chdir(t.TempDir())
 	if killStaleExec(execTarget{label: "missing-node", args: []string{"/bin/sleep", "300"}}) {
 		t.Fatal("killStaleExec reported a kill without a pid file")
 	}
