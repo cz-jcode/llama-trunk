@@ -149,6 +149,15 @@ func (ps *ProxyServer) loadChatHTML(path string) error {
 		page = bytes.Replace(page, []byte(`<body data-transcription-model="">`),
 			[]byte(`<body data-transcription-model="`+html.EscapeString(model)+`">`), 1)
 	}
+	if model := strings.TrimSpace(ps.cfg.UI.SpeechModel); model != "" {
+		pause := 1200
+		if ms := ps.cfg.UI.SpeechSilenceMS; ms != nil {
+			pause = *ms
+		}
+		tag := fmt.Sprintf(`<meta name="speech-model" content="%s" data-voice="%s" data-silence-ms="%d">`,
+			html.EscapeString(model), html.EscapeString(strings.TrimSpace(ps.cfg.UI.SpeechVoice)), pause)
+		page = bytes.Replace(page, []byte(`<meta name="speech-model" content="">`), []byte(tag), 1)
+	}
 	if ps.pageReader != nil {
 		page = bytes.Replace(page, []byte(`<meta name="trunk-page-reader" content="off">`),
 			[]byte(`<meta name="trunk-page-reader" content="on">`), 1)
@@ -770,6 +779,10 @@ func (ps *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 			r.Header.Set("Content-Type", contentType)
 		}
 		stripped = "" // The multipart body is ready to forward without a JSON rewrite.
+	}
+	if r.URL.Path == "/v1/audio/speech" && up.PiperPath != "" {
+		ps.forwardPiper(w, r, up, bodyBytes, stripped)
+		return
 	}
 	ps.ups.Forward(w, r, up, bodyBytes, stripped)
 }

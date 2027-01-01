@@ -42,6 +42,7 @@ var defaultForwardPaths = []string{
 	"/v1/responses",
 	"/responses",
 	"/v1/messages",
+	"/v1/audio/speech",
 	"/v1/audio/transcriptions",
 	"/audio/transcriptions",
 	"/tts",

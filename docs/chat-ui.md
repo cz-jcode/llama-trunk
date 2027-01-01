@@ -67,7 +67,7 @@ source icon to inspect the actual attachment data sent to the backend.
 
 ## Live voice
 
-Select a model and click the waveform button beside **Attach files**.
+Select a compatible model and click **Model · Realtime**.
 Allow microphone access over HTTPS or localhost. Speak normally, interrupt
 a reply by speaking again, or choose **Mute**. **End voice** or Escape
 stops capture and closes the session. Assistant captions appear when
@@ -76,11 +76,72 @@ and does not save audio or captions to that history.
 
 The backend needs [Realtime WebSocket](endpoints.md#realtime-websocket)
 support with `session.update`, 24 kHz mono PCM16 input and output, and
-server-side voice activity detection. The model picker marks models that
-advertise `realtime: true`, `capabilities.realtime: true` or a capabilities
-list containing `realtime`. An explicit false disables the button. When
-metadata is absent, you can still try connecting. Voice works independently
-of `ui.transcription_model`. Deploy `chat/assets/voice.js` with the chat UI.
+server-side voice activity detection. The UI shows the button only when
+the selected entry in `/v1/models` explicitly reports `realtime: true`,
+`capabilities.realtime: true` or a capabilities list containing `realtime`.
+An audio modality alone does not establish Realtime support. This check
+does not open a session or change routing for external WebSocket clients.
+Deploy `chat/assets/voice.js` with the chat UI.
+
+## Spoken chat via trunk
+
+Choose a regular text model, click **Via trunk · Whisper → LLM → Piper**,
+and speak. After 1.2 seconds of quiet the recording is sent automatically.
+Click **Send voice** to finish earlier. The browser estimates speech from
+microphone volume. Initial silence and brief clicks do not trigger submission.
+In noisy environments use **Send voice** or set `ui.speech_silence_ms` to
+`0` for manual control. Dictation and native Realtime keep their own controls.
+
+Whisper transcribes the recording. The UI
+sends the transcript as a normal message with the current conversation
+history. After the answer finishes, Piper reads it aloud. Both messages
+stay in the chat. The draft and pending attachments stay separate.
+The microphone stays muted during processing and playback. Listening resumes
+automatically after each spoken reply. Click **End voice** or press Escape
+to end the conversation and release the microphone.
+
+Both voice modes ask the model for natural, concise answers, usually one to
+three sentences. Typed requests keep the original system prompt.
+
+This mode uses one recording per turn and works independently of Realtime.
+Enable it by configuring both audio models. For example, with three running
+services, merge these settings into your active router configuration.
+
+```yaml
+ui:
+  enabled: true
+  html: chat/chat.html
+  assets: chat/assets
+  transcription_model: speech/whisper-small
+  speech_model: piper/default
+  speech_silence_ms: 1200
+topologies:
+  main:
+    default:
+      url: http://127.0.0.1:8080
+    nodes:
+      - name: speech
+        url: http://127.0.0.1:8095
+      - name: piper
+        url: http://127.0.0.1:5000
+        piper_path: /synthesize
+```
+
+Keep your existing UI HTML and asset paths. The browser needs HTTPS or
+localhost, microphone access, MediaRecorder and Web Audio. The transcription
+server must accept browser recordings. For whisper.cpp see the example
+using `--convert` in [config.example.yaml](../config.example.yaml).
+
+Use `piper/default` with the [native Piper HTTP server](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/API_HTTP.md).
+Set `piper_path: /` for versions that synthesize at the root. The server
+chooses its startup voice unless you set `ui.speech_voice`. For an
+OpenAI-compatible TTS server, omit `piper_path` and set `speech_model`
+and `speech_voice` to the IDs accepted by that server. The button uses
+generic STT and TTS labels for other model names. Hover to see the route.
+
+If you set `server.forward_paths`, allow `/v1/audio/transcriptions`,
+`/v1/chat/completions` and `/v1/audio/speech` on the relevant routes.
+The original microphone button still transcribes into the draft.
 
 ## Speech to text in chat
 

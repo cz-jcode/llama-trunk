@@ -135,6 +135,11 @@ type UIConfig struct {
 	Assets  string `yaml:"assets"`
 	// TranscriptionModel enables audio transcription controls for this model ID.
 	TranscriptionModel string `yaml:"transcription_model"`
+	// SpeechModel adds a spoken turn alongside dictation when both models are set.
+	SpeechModel string `yaml:"speech_model"`
+	SpeechVoice string `yaml:"speech_voice"`
+	// Nil selects the default pause. Zero keeps manual submission.
+	SpeechSilenceMS *int `yaml:"speech_silence_ms"`
 }
 
 func (s ServerConfig) hasClientKeys() bool {
@@ -179,6 +184,8 @@ type UpstreamConfig struct {
 	// Insecure skips TLS certificate verification, for LAN nodes with
 	// self-signed certs.
 	Insecure bool `yaml:"insecure"`
+	// PiperPath adapts OpenAI speech requests to a native Piper HTTP server.
+	PiperPath string `yaml:"piper_path"`
 }
 
 // ExecSpec holds a shell command string or an argument list for a direct launch.
@@ -299,6 +306,9 @@ func expandSecret(v string) string {
 // Validate checks the config for logical errors and returns the first
 // issue found.
 func (c *Config) Validate() error {
+	if ms := c.UI.SpeechSilenceMS; ms != nil && *ms < 0 {
+		return fmt.Errorf("ui.speech_silence_ms must be non-negative")
+	}
 	seenKeys := make(map[string]bool, len(c.Server.APIKeys))
 	for i, client := range c.Server.APIKeys {
 		if client.Key == "" || strings.TrimSpace(client.Key) != client.Key || strings.ContainsAny(client.Key, "\r\n") {
@@ -352,6 +362,13 @@ func (c *Config) Validate() error {
 	return nil
 }
 
+func validatePiperPath(u *UpstreamConfig) error {
+	if u.PiperPath != "" && u.PiperPath != "/" && u.PiperPath != "/synthesize" {
+		return fmt.Errorf("invalid piper_path %q, expected / or /synthesize", u.PiperPath)
+	}
+	return nil
+}
+
 // validateDefault checks the optional home backend. Its name is optional;
 // models are served bare, so the name only labels.
 func validateDefault(u *UpstreamConfig) error {
@@ -366,7 +383,7 @@ func validateDefault(u *UpstreamConfig) error {
 			return err
 		}
 	}
-	return nil
+	return validatePiperPath(u)
 }
 
 func validateNode(u *UpstreamConfig, where string) error {
@@ -387,5 +404,5 @@ func validateNode(u *UpstreamConfig, where string) error {
 			return fmt.Errorf("node %s: %w", u.Name, err)
 		}
 	}
-	return nil
+	return validatePiperPath(u)
 }

@@ -48,6 +48,9 @@ ui:
   html: chat/chat.html
   assets: chat/assets
   # transcription_model: speech/whisper-large-v3-turbo  # enable after configuring a transcription backend
+  # speech_model: piper/default       # with transcription_model, enable spoken chat turns
+  # speech_silence_ms: 1200           # auto-send after a pause, 0 for manual only
+  # speech_voice: en_US-lessac-medium # optional, defaults to the server voice
 
 topologies:
   main:
@@ -69,6 +72,10 @@ topologies:
         url: http://127.0.0.1:8090
         api_key: $INDEXER_TOKEN
         exec: [/path/to/indexer, --port, "8090"]   # argv list, exec'd directly
+      # - name: piper
+      #   url: http://127.0.0.1:5000
+      #   piper_path: /synthesize      # use / for older native Piper servers
+      #   # exec: [python3, -m, piper_tts.http_server, -m, en_US-lessac-medium, --host, 127.0.0.1]
       # - name: speech
       #   url: http://127.0.0.1:8095  # OpenAI-compatible transcription server
       #   api_key: $SPEECH_TOKEN     # omit if the backend needs no token

@@ -16,6 +16,15 @@ endpoints, including the SSE log stream and the JSON-RPC page reader.
 For protected endpoints, send your [client API key](api-keys.md) in the
 `Authorization: Bearer …` or `X-Api-Key` header.
 
+## Speech synthesis
+
+`POST /v1/audio/speech` routes an OpenAI speech request by the JSON
+`model` field. A node with `piper_path` set accepts the model `default`
+after prefix removal and returns WAV. For example, send
+`{"model":"piper/default","input":"Hello","voice":"default","response_format":"wav"}`.
+The router sends only the text and optional voice to the configured native
+Piper path. See [spoken chat](chat-ui.md#spoken-chat-via-trunk).
+
 ## Realtime WebSocket
 
 Connect to `wss://router.example/v1/realtime?model=studio%2Fvoice`

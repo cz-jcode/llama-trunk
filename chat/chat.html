@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="speech-model" content="">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2032%2032%22%3E%3Cdefs%3E%3ClinearGradient%20id=%22blue%22%20x2=%221%22%20y2=%221%22%3E%3Cstop%20stop-color=%22%232563eb%22/%3E%3Cstop%20offset=%221%22%20stop-color=%22%231d4ed8%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width=%2232%22%20height=%2232%22%20rx=%228%22%20fill=%22url%28%23blue%29%22/%3E%3Cpath%20d=%22M8.5%2010h15L16%2023Z%22%20fill=%22none%22%20stroke=%22%23bfdbfe%22%20stroke-width=%222.25%22%20stroke-linejoin=%22round%22/%3E%3Cg%20fill=%22%232458df%22%20stroke=%22%23fff%22%20stroke-width=%222.25%22%3E%3Ccircle%20cx=%228.5%22%20cy=%2210%22%20r=%223.25%22/%3E%3Ccircle%20cx=%2223.5%22%20cy=%2210%22%20r=%223.25%22/%3E%3Ccircle%20cx=%2216%22%20cy=%2223%22%20r=%223.25%22/%3E%3C/g%3E%3C/svg%3E">
   <title>llama-trunk chat</title>
@@ -131,7 +132,8 @@
     #send { background:var(--text); color:var(--bg); border-color:var(--text); }
     #send:hover { background:#333; border-color:#333; }
     #stop { color:var(--text); border-color:var(--border); }
-    #recordAudio[aria-pressed="true"] { color:var(--danger); background:#fef2f2; border-color:#fecaca; }
+    #spokenTurn[aria-pressed="true"], #recordAudio[aria-pressed="true"] { color:var(--danger); background:#fef2f2; border-color:#fecaca; }
+    #voice:not([hidden]), #spokenTurn:not([hidden]), #sendVoice:not([hidden]) { display:flex; gap:.3rem; padding:0 .6rem; width:auto; border-radius:999px; font-size:.8rem; }
     #recordAudio .record-stop-icon, #recordAudio[aria-pressed="true"] .record-icon { display:none; }
     #recordAudio[aria-pressed="true"] .record-stop-icon { display:block; }
     .transcription-status { display:flex; align-items:center; gap:.45rem; color:#52525b; font-size:.75rem; padding:0 .55rem; }
@@ -286,8 +288,9 @@
                 <textarea id="input" aria-label="Message" placeholder="Write a message… You can paste an image from the clipboard."></textarea>
                 <div class="composer-tools">
                   <button id="attach" class="composer-button" type="button" title="Attach files (Alt+A)" aria-keyshortcuts="Alt+A"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Attach files</button>
-                  <button id="voice" class="composer-button" type="button" aria-label="Live voice" title="Live voice" aria-haspopup="dialog" disabled>
+                  <button id="voice" class="composer-button" type="button" title="Direct Realtime session with the selected model" aria-haspopup="dialog" hidden disabled>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg>
+                    <span>Model · Realtime</span>
                   </button>
                   <span id="transcriptionControls" hidden>
                     <input id="audioFile" type="file" accept="audio/*,.webm,.mp4" hidden>
@@ -297,6 +300,11 @@
                       <svg class="record-stop-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
                     </button>
                   </span>
+                  <button id="spokenTurn" class="composer-button" type="button" aria-pressed="false" title="Record a question and hear the reply" hidden>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>
+                    <span id="spokenLabel">Voice chat</span>
+                  </button>
+                  <button id="sendVoice" type="button" class="composer-button" title="Finish this question now" hidden>Send voice</button>
                 </div>
                 <div class="composer-actions">
                   <button id="stop" class="composer-button" type="button" title="Stop generating (Esc)" aria-label="Stop generating" aria-keyshortcuts="Escape" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></button>
@@ -361,7 +369,7 @@
     </main>
   </div>
   <dialog id="voicePanel" class="settings-panel" aria-labelledby="voiceTitle">
-    <div class="settings-header"><strong id="voiceTitle">Live voice</strong><span class="hint" id="voiceModel"></span></div>
+    <div class="settings-header"><strong id="voiceTitle">Model · Realtime</strong><span class="hint" id="voiceModel"></span></div>
     <p id="voiceState" role="status"></p>
     <p id="voiceCaption"></p>
     <p class="hint">Separate session. Audio and captions are not saved in this chat.</p>
@@ -636,12 +644,39 @@
     }
     function apiUrl(path) { return baseUrl() + path; }
     function status(text) { $("status").textContent = text || ""; }
-    function createMicrophoneMeter() {
+    // Count observed quiet frames only. A suspended tab is not evidence of silence.
+    function detectEndOfSpeech(pauseMs, finish) {
+      let last, loudMs = 0, quietMs = 0, speaking = false, done = false;
+      let floor = -60;
+      return (now, db) => {
+        if (done) return;
+        const elapsed = now - (last ?? now);
+        last = now;
+        if (elapsed > 200) { quietMs = loudMs = 0; return; }
+        const threshold = Math.max(-48, floor + 10);
+        if (db >= threshold - (speaking ? 4 : 0)) {
+          loudMs += elapsed;
+          quietMs = 0;
+          if (loudMs >= 180) speaking = true;
+        } else {
+          floor += (Math.max(-80, db) - floor) * 0.1;
+          loudMs = 0;
+          if (!speaking) return;
+          quietMs += elapsed;
+          if (quietMs >= pauseMs) {
+            done = true;
+            finish();
+          }
+        }
+      };
+    }
+
+    function createMicrophoneMeter(sharedContext) {
       const canvas = $("microphoneMeter");
       const drawing = canvas.getContext("2d");
       if (!window.AudioContext || !drawing) return null;
       let context;
-      try { context = new AudioContext(); } catch { return null; }
+      try { context = sharedContext || new AudioContext(); } catch { return null; }
       if (context.state === "suspended") void context.resume().catch(() => {});
       let frame, source;
       const { width, height } = canvas;
@@ -653,10 +688,10 @@
         source = null;
         canvas.hidden = true;
         drawing.clearRect(0, 0, width, height);
-        if (context.state !== "closed") void context.close().catch(() => {});
+        if (!sharedContext && context.state !== "closed") void context.close().catch(() => {});
       }
 
-      function start(stream) {
+      function start(stream, onLevel) {
         try {
           source = context.createMediaStreamSource(stream);
           const analyser = context.createAnalyser();
@@ -674,6 +709,7 @@
               let sum = 0;
               for (const sample of samples) sum += sample * sample;
               const decibels = 10 * Math.log10(sum / samples.length);
+              onLevel?.(now, decibels);
               levels.shift();
               levels.push(Math.min(1, Math.max(0, (decibels + 55) / 40)));
               drawing.clearRect(0, 0, width, height);
@@ -694,23 +730,26 @@
 
     // Voice sessions run independently of the text history. The server owns
     // turn detection and cancels generation when speech interrupts a reply.
+    const voiceInstructions = "This is a spoken conversation. Reply naturally in the user's language, usually in one to three short sentences. Avoid Markdown and long lists. Give more detail when asked.";
     const voicePanel = $("voicePanel");
+    const speech = document.querySelector('meta[name="speech-model"]');
     function modelDetails(model) {
       const caps = model.capabilities;
-      const realtime = model.realtime ?? caps?.realtime ??
-        (Array.isArray(caps) && caps.includes("realtime") ? true : undefined);
+      const realtime = (model.realtime ?? caps?.realtime ??
+        (Array.isArray(caps) && caps.includes("realtime"))) === true;
       return { status: model.status?.value, modalities: model.input_modalities || [], url: model.endpoint || null, realtime };
     }
     function updateVoiceButton() {
-      const supported = modelInfo[$("model").value]?.realtime;
-      $("voice").disabled = supported === false || !$("model").value || $("recordAudio").disabled ||
+      const selected = $("model").value;
+      const native = modelInfo[selected]?.realtime === true && !!token();
+      $("voice").hidden = !native;
+      $("voice").disabled = !native || $("recordAudio").disabled ||
         $("recordAudio").getAttribute("aria-pressed") === "true";
-      $("voice").title = supported === false ? "This model does not support Realtime" :
-        supported ? "Start live voice" : "Try live voice (requires a Realtime backend)";
+      $("spokenTurn").title = [document.body.dataset.transcriptionModel, selected, speech.content].join(" → ");
     }
     $("voice").onclick = async () => {
       const model = $("model").value;
-      if (!model || voicePanel.open) return;
+      if (modelInfo[model]?.realtime !== true || voicePanel.open) return;
       if (!token()) { openSettings(); return; }
       const state = $("voiceState");
       const caption = $("voiceCaption");
@@ -853,7 +892,7 @@
         timeout = setTimeout(() => finish("Realtime session timed out."), 30000);
         socket.onopen = () => {
           const format = { type: "audio/pcm", rate: 24000 };
-          sendEvent({ type: "session.update", session: { type: "realtime", output_modalities: ["audio"],
+          sendEvent({ type: "session.update", session: { type: "realtime", instructions: voiceInstructions, output_modalities: ["audio"],
             audio: { input: { format, turn_detection: { type: "server_vad", create_response: true, interrupt_response: true } },
               output: { format } } } });
         };
@@ -874,11 +913,18 @@
       } catch (error) { finish(error.message); }
     };
 
+    let spokenTurn;
+    function cancelSpokenTurn() {
+      spokenTurn?.controller.abort();
+    }
+    window.addEventListener("pagehide", cancelSpokenTurn);
+
     function setupTranscription() {
       const model = document.body.dataset.transcriptionModel;
       if (!model) return;
       const upload = $("transcribeFile");
       const record = $("recordAudio");
+      const spoken = $("spokenTurn");
       const fileInput = $("audioFile");
       const message = $("transcriptionStatus");
       const maxBytes = 25_000_000;
@@ -890,19 +936,71 @@
         [["audio/webm", "webm"], ["audio/mp4", "m4a"], ["audio/ogg", "ogg"]]
           .find(([type]) => MediaRecorder.isTypeSupported(type));
       record.hidden = !format;
+      spoken.hidden = !speech.content || !format || !window.AudioContext;
+      const stt = /whisper/i.test(model) ? "Whisper" : "STT";
+      const tts = /piper/i.test(speech.content) ? "Piper" : "TTS";
+      const route = "Via trunk · " + stt + " → LLM → " + tts;
+      $("spokenLabel").textContent = route;
 
       function setState(state, text) {
         upload.disabled = state !== "idle";
-        record.disabled = state === "busy";
+        record.disabled = state === "busy" || !!spokenTurn;
+        spoken.disabled = !spokenTurn && state !== "idle";
+        spoken.setAttribute("aria-pressed", String(!!spokenTurn));
+        $("spokenLabel").textContent = spokenTurn ? "End voice" : route;
+        $("sendVoice").hidden = !spokenTurn || state !== "recording";
         record.title = state === "recording" ? "Stop and transcribe (Alt+M)" : "Dictate into the message (Alt+M)";
-        record.setAttribute("aria-pressed", String(state === "recording"));
+        record.setAttribute("aria-pressed", String(!spokenTurn && state === "recording"));
         message.textContent = text;
         updateVoiceButton();
       }
 
-      async function transcribe(file, chatID) {
+      async function speakReply(turn, text) {
+        const { signal } = turn.controller;
+        setState("busy", "Preparing spoken reply…");
+        const response = await fetch("/v1/audio/speech", {
+          method: "POST", headers: headers(), signal,
+          body: JSON.stringify({ model: speech.content, voice: speech.dataset.voice || "default",
+            input: text, response_format: "wav" }),
+        });
+        if (!response.ok) throw new Error("Speech synthesis returned HTTP " + response.status);
+        const buffer = await turn.audio.decodeAudioData(await response.arrayBuffer());
+        signal.throwIfAborted();
+        const source = turn.audio.createBufferSource();
+        source.buffer = buffer;
+        source.connect(turn.audio.destination);
+        setState("busy", "Speaking…");
+        await new Promise(resolve => {
+          const done = () => {
+            signal.removeEventListener("abort", done);
+            resolve();
+          };
+          source.onended = done;
+          signal.addEventListener("abort", done, { once: true });
+          source.start();
+        });
+      }
+      function finishTurn(turn, text) {
+        if (turn !== spokenTurn) return;
+        spokenTurn = null;
+        stopRecording = null;
+        turn.meter?.stop();
+        turn.stream?.getTracks().forEach(track => track.stop());
+        void turn.audio.close();
+        setState("idle", text);
+      }
+      function listenAgain(turn) {
+        if (spokenTurn !== turn) return;
+        if (turn.chatID !== currentId || turn.model !== $("model").value || !token()) {
+          finishTurn(turn, "Voice chat stopped.");
+          return;
+        }
+        void startRecording(turn);
+      }
+      async function transcribe(file, chatID, turn) {
         if (!file.size || file.size > maxBytes) {
-          setState("idle", file.size ? tooLarge : "No audio was captured.");
+          const reason = file.size ? tooLarge : "No audio was captured.";
+          if (turn) finishTurn(turn, reason); else setState("idle", reason);
           return;
         }
         setState("busy", "Transcribing audio…");
@@ -919,7 +1017,7 @@
           const response = await fetch("/v1/audio/transcriptions", {
             method: "POST",
             headers: apiKey ? { "Authorization": "Bearer " + apiKey } : {},
-            body: form,
+            body: form, signal: turn?.controller.signal,
           });
           if (!response.ok) {
             const body = await response.json().catch(() => null);
@@ -928,6 +1026,22 @@
           }
           const result = await response.json();
           const text = typeof result?.text === "string" ? result.text.trim() : "";
+          clearInterval(progress);
+          if (turn) {
+            if (turn !== spokenTurn) return;
+            if (!text) { listenAgain(turn); return; }
+            if (currentId !== chatID || $("model").value !== turn.model) {
+              finishTurn(turn, "Chat or model changed. Voice question discarded.");
+              return;
+            }
+            setState("busy", "Waiting for " + turn.model + "…");
+            const reply = await send(null, null, { text, controller: turn.controller });
+            if (turn !== spokenTurn) return;
+            if (!reply) { finishTurn(turn, "No reply to read aloud."); return; }
+            await speakReply(turn, reply);
+            listenAgain(turn);
+            return;
+          }
           if (!text) {
             setState("idle", "The backend returned no transcript.");
             return;
@@ -942,7 +1056,8 @@
           input.focus();
           setState("idle", "Transcript added to the draft.");
         } catch (error) {
-          setState("idle", "Transcription failed: " + error.message);
+          if (turn) finishTurn(turn, "Voice chat failed: " + error.message);
+          else setState("idle", "Transcription failed: " + error.message);
         } finally {
           clearInterval(progress);
         }
@@ -954,22 +1069,44 @@
         fileInput.value = "";
         if (file && !upload.disabled) void transcribe(file, currentId);
       };
-      record.onclick = async () => {
+      $("sendVoice").onclick = () => { if (spokenTurn) stopRecording?.(); };
+      spoken.onclick = () => {
+        if (spokenTurn) { cancelSpokenTurn(); return; }
+        if (!token()) { openSettings(); return; }
+        if (!$("model").value) { status(t("modelFirst")); return; }
+        const turn = { chatID: currentId, model: $("model").value, controller: new AbortController(), audio: new AudioContext() };
+        spokenTurn = turn;
+        turn.controller.signal.addEventListener("abort", () => {
+          finishTurn(turn, "Voice chat stopped.");
+        }, { once: true });
+        void turn.audio.resume().catch(() => turn.controller.abort());
+        void startRecording(turn);
+      };
+      record.onclick = () => startRecording();
+      async function startRecording(turn) {
         if (stopRecording) {
           stopRecording();
           return;
         }
         const chatID = currentId;
-        setState("busy", "Waiting for microphone access…");
-        const meter = createMicrophoneMeter();
+        if (!turn?.stream) setState("busy", "Waiting for microphone access…");
+        const meter = createMicrophoneMeter(turn?.audio);
+        if (turn) turn.meter = meter;
         let stream;
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          stream = turn?.stream || await navigator.mediaDevices.getUserMedia({ audio: true });
+          if (turn && turn !== spokenTurn) { stream.getTracks().forEach(track => track.stop()); return; }
+          if (turn) {
+            turn.stream = stream;
+            const track = stream.getAudioTracks()[0];
+            if (track.readyState !== "live") throw new Error("Microphone disconnected.");
+            track.enabled = true;
+            track.onended = () => turn.controller.abort();
+          }
           const [mimeType, extension] = format;
           const recorder = new MediaRecorder(stream, { mimeType });
           const chunks = [];
           let size = 0, send = false, failure = "";
-          const release = () => stream.getTracks().forEach((track) => track.stop());
           recorder.ondataavailable = ({ data }) => {
             size += data.size;
             if (size > maxBytes) {
@@ -981,30 +1118,37 @@
           };
           recorder.onerror = () => { failure = "The microphone recording failed."; };
           recorder.onstop = () => {
+            if (turn && turn !== spokenTurn) return;
             stopRecording = null;
             meter?.stop();
-            release();
+            // Keep the permission for this session, but mute input until playback ends.
+            if (turn) stream.getAudioTracks()[0].enabled = false;
+            else stream.getTracks().forEach(track => track.stop());
             if (failure || !send) {
-              setState("idle", failure || "The microphone recording ended.");
+              const reason = failure || "The microphone recording ended.";
+              if (turn) finishTurn(turn, reason); else setState("idle", reason);
               return;
             }
-            void transcribe(new File(chunks, "recording." + extension, { type: mimeType }), chatID);
+            void transcribe(new File(chunks, "recording." + extension, { type: mimeType }), chatID, turn);
           };
           recorder.start(1000);
-          meter?.start(stream);
           stopRecording = () => {
             if (recorder.state !== "recording") return;
             send = true;
             recorder.stop();
             setState("busy", "Finishing recording…");
           };
-          setState("recording", "Recording…");
+          const pause = turn && meter ? Number(speech.dataset.silenceMs) : 0;
+          meter?.start(stream, pause > 0 ? detectEndOfSpeech(pause, stopRecording) : null);
+          const hint = pause > 0 ? "Auto-send after " + (pause / 1000) + " s of silence." : "Click Send voice to finish.";
+          setState("recording", turn ? "Listening for " + turn.model + "… " + hint : "Recording…");
         } catch (error) {
           meter?.stop();
           stream?.getTracks().forEach((track) => track.stop());
-          setState("idle", "Could not start recording: " + error.message);
+          if (turn) finishTurn(turn, "Could not start recording: " + error.message);
+          else setState("idle", "Could not start recording: " + error.message);
         }
-      };
+      }
     }
     function saveApiKey() {
       sessionStorage.setItem(SESSION_KEY, token());
@@ -1077,7 +1221,7 @@
           item.dataset.model = id;
           item.textContent = ns ? id.slice(ns.length + 1) : id;
           item.title = id;
-          if (modelInfo[id]?.realtime === true) item.append(" · Live voice");
+          if (modelInfo[id]?.realtime === true) item.append(" · Realtime");
           item.onclick = () => selectModel(id);
           rows.push(item);
         }
@@ -1154,6 +1298,8 @@
         modelInfo = Object.fromEntries((data.data || []).map((entry) => [entry.id, modelDetails(entry)]));
         renderModelState();
       } catch {
+        modelInfo = {};
+        updateVoiceButton();
         const node = $("modelState");
         node.className = "model-state";
         node.textContent = t("modelStateUnknown");
@@ -1907,6 +2053,7 @@
       el.scrollTop = el.scrollHeight;
     }
     function render() {
+      if (spokenTurn && spokenTurn.chatID !== currentId) cancelSpokenTurn();
       const chat = currentChat();
       renderAttachments();
       document.title = (chat?.title || "Chat") + " — llama-trunk";
@@ -1946,6 +2093,8 @@
     // ── Models ────────────────────────────────
 
     async function loadModels() {
+      modelInfo = {};
+      updateVoiceButton();
       if (!token()) { status(t("needKey")); openSettings(); $("apiKey").focus(); return; }
       status(t("loadingModels"));
       try {
@@ -2228,12 +2377,12 @@
       }
       return new Error(statusCode ? "HTTP " + statusCode + (description ? ": " + description : "") : description || "Model request failed");
     }
-    async function send(event, retryMsg) {
+    async function send(event, retryMsg, spoken) {
       event?.preventDefault();
       const chat = currentChat();
-      const content = $("input").value.trim();
+      const content = spoken?.text ?? $("input").value.trim();
       if (!chat) return;
-      const draft = attachmentDrafts.get(chat.id) || [];
+      const draft = spoken ? [] : attachmentDrafts.get(chat.id) || [];
       if (!retryMsg && draft.some((entry) => !entry.attachment)) return;
       const attachments = retryMsg ? [] : draft.map((entry) => entry.attachment);
       if (retryMsg) {
@@ -2250,8 +2399,10 @@
       }
       let sentMessage;
       if (!retryMsg) {
-        $("input").value = ""; autosizeInput();
-        attachmentDrafts.delete(chat.id);
+        if (!spoken) {
+          $("input").value = ""; autosizeInput();
+          attachmentDrafts.delete(chat.id);
+        }
         if (!chat.messages.length) chat.title = (content || attachments[0]?.name || "Chat").slice(0, 48);
         sentMessage = { role: "user", content: content || t("attachmentPrompt"), attachments };
         chat.messages.push(sentMessage);
@@ -2276,11 +2427,12 @@
         thinkingDetails.append(summary, thinkingPre);
         assistantNode.querySelector(".bubble").prepend(thinkingDetails);
       }
-      const stream = { chatId: chat.id, assistant, controller: new AbortController(), node: assistantNode, markdown: assistantMarkdown, thinkingPre, thinkingDetails };
+      const stream = { chatId: chat.id, assistant, controller: spoken?.controller ?? new AbortController(), node: assistantNode, markdown: assistantMarkdown, thinkingPre, thinkingDetails };
       activeStreams.push(stream); updateStreamsUI();
       modelLoading = modelInfo[selectedModel]?.status === "unloaded"; renderModelState();
       const messages = [];
-      if ($("systemPrompt").value.trim()) messages.push({ role: "system", content: $("systemPrompt").value.trim() });
+      const instructions = [$("systemPrompt").value.trim(), spoken && voiceInstructions].filter(Boolean).join("\n\n");
+      if (instructions) messages.push({ role: "system", content: instructions });
       messages.push(...chat.messages.filter((message) => message !== assistant).map(apiMessage));
       const sendsOriginalFile = messages.some((message) => Array.isArray(message.content) && message.content.some((part) => part.type === "file"));
       const body = { model: selectedModel, messages, stream: true, temperature: Number($("temperature").value), stream_options: { include_usage: true } };
@@ -2439,6 +2591,7 @@
             continue;
           }
           const endedAt = performance.now();
+          const reply = assistant.content.trim();
           if (!assistant.content) assistant.content = t("emptyAnswer");
           assistant.stats = {
             ts: Date.now(), model: selectedModel,
@@ -2446,7 +2599,7 @@
             firstTokenMs: stream.live.firstTokAt ? stream.live.firstTokAt - stream.live.startAt : null,
             genMs: stream.live.firstTokAt ? endedAt - stream.live.firstTokAt : null,
           };
-          break;
+          return reply;
         }
       } catch (error) {
         if (stream.nudged) { void send(null, assistant); }
@@ -2773,14 +2926,14 @@
     };
     $("refreshModels").onclick = loadModels;
     $("testConnection").onclick = testConnection;
-    $("apiKey").onchange = () => { saveApiKey(); if (token()) loadModels(); };
+    $("apiKey").onchange = () => { saveApiKey(); updateVoiceButton(); if (token()) loadModels(); };
     $("rememberKey").onchange = saveApiKey;
     $("apiKey").onkeydown = (event) => {
       if (event.key !== "Enter") return;
       event.preventDefault(); saveApiKey(); loadModels();
     };
-    $("baseUrl").onchange = () => { updatePageReaderSetting(); saveSettings(); if (token()) loadModels(); else refreshModelState(); };
-    $("model").onchange = () => { saveSettings(); refreshModelState(); applyThinkingToModel(); if (logsOpen) streamLogs(); };
+    $("baseUrl").onchange = () => { cancelSpokenTurn(); updatePageReaderSetting(); saveSettings(); if (token()) loadModels(); else refreshModelState(); };
+    $("model").onchange = () => { cancelSpokenTurn(); updateVoiceButton(); saveSettings(); refreshModelState(); applyThinkingToModel(); if (logsOpen) streamLogs(); };
     $("systemPrompt").onchange = saveSettings;
     $("temperature").oninput = () => { $("temperatureValue").textContent = $("temperature").value; saveSettings(); };
     $("thinkingSetting").onchange = () => {
@@ -2986,7 +3139,8 @@
       if (event.defaultPrevented || event.isComposing || event.repeat) return;
       if (voicePanel.open || $("settingsPanel").open || $("exchangePanel").open || $("conversationPanel").open) return;
       if (event.key === "Escape") {
-        if (!$("modelPop").hidden) { closeModelPop(); $("input").focus(); }
+        if (spokenTurn) cancelSpokenTurn();
+        else if (!$("modelPop").hidden) { closeModelPop(); $("input").focus(); }
         else if (logsOpen) toggleLogs(false);
         else if (!$("stop").disabled) $("stop").click();
         else return;
