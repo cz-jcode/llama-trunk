@@ -233,7 +233,7 @@
     input,select,textarea { width:100%; padding:.5rem .65rem; background:var(--surface); border:1px solid var(--border); border-radius:10px; }
     textarea { resize:vertical; min-height:4.5rem; }
     .remember input { width:auto; margin:0; }
-    #testConnection,#exportChat { border-color:var(--border); background:var(--surface); }
+    #exportChat { border-color:var(--border); background:var(--surface); }
     #settingsPanel { width:min(920px,calc(100% - 2rem)); padding:0; overflow:hidden; font-size:.875rem; }
     #settingsPanel[open] { display:flex; flex-direction:column; }
     #settingsPanel .settings-header { margin:0; padding:.85rem 1.5rem; border-bottom:1px solid var(--border); }
@@ -251,9 +251,15 @@
     .settings-grid textarea { display:block; min-height:4rem; }
     .settings-grid input[type=range] { display:block; margin:.25rem 0; padding:0; }
     .settings-grid label span { float:right; color:var(--accent); font-variant-numeric:tabular-nums; }
-    .connection-test,.stall-options,.settings-actions { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
-    .connection-test,.stall-options { margin-top:.65rem; }
-    #connectionState { flex:1 1 10rem; }
+    .stall-options,.settings-actions { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
+    .stall-options { margin-top:.65rem; }
+    .connection { display:flex; align-items:center; gap:.45rem; font-size:.8rem; color:#52525b; }
+    .connection::before { content:""; flex:none; width:.5rem; height:.5rem; border-radius:50%; background:var(--muted); }
+    .connection[data-state="online"]::before { background:var(--ok); }
+    .connection[data-state="offline"]::before,.connection[data-state="denied"]::before { background:var(--danger); }
+    .connection[data-state="missing"]::before { background:var(--warn); }
+    #connectionState { margin-top:.8rem; }
+    #connectionSummary { margin-right:auto; }
     .stall-options { color:#3f3f46; font-size:.8rem; }
     #stallSeconds { width:4.5rem; padding:.2rem .4rem; }
     .settings-actions { justify-content:space-between; padding:.75rem 1.5rem; border-top:1px solid var(--border); background:var(--sidebar); }
@@ -312,6 +318,7 @@
     </aside>
     <main>
       <header class="project-header">
+        <span id="connectionSummary" class="connection"></span>
         <span id="routerVersion"></span>
         <a href="https://github.com/cz-jcode/llama-trunk" target="_blank" rel="noopener noreferrer" aria-label="llama-trunk on GitHub" title="GitHub">
           <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -425,16 +432,13 @@
       <section>
         <h3>Connection</h3>
         <label for="apiKey">API key</label>
-        <input id="apiKey" type="password" autocomplete="off" placeholder="Enter the router API key">
+        <input id="apiKey" aria-describedby="connectionState" type="password" autocomplete="off" placeholder="Enter the router API key">
         <label class="remember"><input id="rememberKey" type="checkbox"> Remember key in this browser</label>
         <div class="hint">Otherwise the key stays in this tab only.</div>
         <label for="baseUrl">Backend address</label>
         <input id="baseUrl" type="url" autocomplete="off" placeholder="Default: same origin">
         <div class="hint">Leave blank for this router or enter an OpenAI-compatible server URL.</div>
-        <div class="connection-test">
-          <button id="testConnection">Test connection</button>
-          <span id="connectionState" class="hint" role="status"></span>
-        </div>
+        <div id="connectionState" class="connection" role="status"></div>
       </section>
       <section>
         <h3>Model responses</h3>
@@ -539,7 +543,6 @@
     const PDF_IMAGE_PAGES = 4;
     const CHAT_DB_KEY = "local-model-gateway-chat-db-v1";
     const SETTINGS_KEY = "local-model-gateway-chat-settings";
-    const SETTINGS_SEEN_KEY = "local-model-gateway-chat-settings-seen";
     const SESSION_KEY = "local-model-gateway-chat-key";
     const REMEMBERED_KEY = "local-model-gateway-chat-remembered-key";
     const STATS_LIMIT = 300;
@@ -563,9 +566,9 @@
       logFollow:"follow", logClear:"Clear",
       modelUnknown:"Model: unknown", modelLoaded:"Model: loaded", modelLoading:"Model: loading…",
       modelNotLoaded:"Model: not loaded", modelStateUnknown:"Model: state unavailable",
-      needKey:"Enter the API key first.", loadingModels:"Loading models…",
+      needKey:"Enter the API key first.",
       imageDecodeFailed:"This image could not be decoded by the browser.", fileTooLarge:"File is larger than 10 MiB",
-      modelCount:"Models: {n}", modelsEmpty:"The model list is empty.",
+      modelsEmpty:"The model list is empty.",
       modelsFailed:"Failed to load models: {msg}", answering:"Answering…", answeringCount:"Answering… ({n} parallel)",
       preparingAttachment:"Reading file…", attachmentReady:"Ready to send",
       pdfNoText:"This PDF has no selectable text. Send its pages as images to a vision model.",
@@ -575,8 +578,9 @@
       errorMessage:"Error: {msg}", storageFull:"Browser storage is full; delete older chats or attachments.",
       retry:"Retry",
       deleteConfirm:"Delete all chats and attachments in this browser?",
-      connTesting:"Testing…", connOk:"Connection OK, models: {n}", connMissing:"API key missing.",
-      connHttp:"Connection: HTTP {code}", connFailed:"Connection failed: check the address, token and CORS.",
+      missing:"API key missing", checking:"Connecting…", online:"Online", offline:"Offline",
+      denied:"Access denied", connDenied:"Access denied. Check your API key.",
+      connFailed:"Offline. Check the backend address and connection.", connModels:"Online · Models: {n}",
       prefillLive:"prefill {done}/{total}", genLive:"gen {tps} t/s · {tok} tok",
       firstToken:"first token: {s} s", noUsage:"tokens: unavailable",
       msgStats:"↑ {prefill} tok ({prefillTps} t/s) · ↓ {gen} tok ({genTps} t/s) · first token {ft} s",
@@ -1719,24 +1723,6 @@
         node.append(link);
       }
     }
-    async function refreshModelState() {
-      const selected = $("model").value;
-      if (!selected || !token()) { renderModelState(); return; }
-      try {
-        const response = await fetch(apiUrl("/v1/models"), { headers: headers() });
-        if (!response.ok) throw new Error("HTTP " + response.status);
-        const data = await response.json();
-        modelInfo = Object.fromEntries((data.data || []).map((entry) => [entry.id, modelDetails(entry)]));
-        renderModelState();
-      } catch {
-        modelInfo = {};
-        updateVoiceButton();
-        const node = $("modelState");
-        node.className = "model-state";
-        node.textContent = t("modelStateUnknown");
-      }
-    }
-
     // ── Attachments ───────────────────────────
 
     function loadPdfJs() {
@@ -2586,50 +2572,89 @@
         // Other OpenAI-compatible servers may not expose trunk status.
       }
     }
-    async function loadModels() {
-      void refreshRouterVersion();
-      modelInfo = {};
-      updateVoiceButton();
-      if (!token()) { status(t("needKey")); openSettings(); $("apiKey").focus(); return; }
-      status(t("loadingModels"));
-      try {
-        const response = await fetch(apiUrl("/v1/models"), { headers: headers() });
-        if (!response.ok) throw new Error("HTTP " + response.status);
-        const data = await response.json();
-        const models = (data.data || []).map((model) => model.id);
-        // Group by namespace (the node prefix before the first "/"; local
-        // models have none and come first), then alphabetically.
-        models.sort((a, b) => {
-          const na = a.includes("/") ? a.slice(0, a.indexOf("/")) : "";
-          const nb = b.includes("/") ? b.slice(0, b.indexOf("/")) : "";
-          if (na !== nb) return na < nb ? -1 : 1;
-          return a < b ? -1 : 1;
-        });
-        modelInfo = Object.fromEntries((data.data || []).map((model) => [model.id, modelDetails(model)]));
-        $("model").replaceChildren(...models.map((id) => {
-          const option = document.createElement("option"); option.value = id; option.textContent = id; return option;
-        }));
-        const defaultModel = (data.data || []).find((model) => model.default === true)?.id;
-        const preferred = $("model").dataset.preferred || defaultModel || models[0];
-        $("model").value = models.includes(preferred) ? preferred : models[0] || "";
-        renderModelPick();
-        applyThinkingToModel();
-        status(models.length ? t("modelCount", { n: models.length }) : "");
-        renderModelState();
-      } catch (error) { status(t("modelsFailed", { msg: error.message })); }
+    function updateModelPicker(entries) {
+      const models = entries.map((model) => model.id);
+      // Group by namespace (the node prefix before the first "/"; local
+      // models have none and come first), then alphabetically.
+      models.sort((a, b) => {
+        const na = a.includes("/") ? a.slice(0, a.indexOf("/")) : "";
+        const nb = b.includes("/") ? b.slice(0, b.indexOf("/")) : "";
+        if (na !== nb) return na < nb ? -1 : 1;
+        return a < b ? -1 : 1;
+      });
+      const selected = $("model").value || $("model").dataset.preferred;
+      $("model").replaceChildren(...models.map((id) => {
+        const option = document.createElement("option"); option.value = id; option.textContent = id; return option;
+      }));
+      const defaultModel = entries.find((model) => model.default === true)?.id;
+      $("model").value = models.includes(selected) ? selected : defaultModel || models[0] || "";
+      renderModelPick();
+      applyThinkingToModel();
     }
-    async function testConnection() {
-      const node = $("connectionState");
-      if (!token()) { node.textContent = t("connMissing"); $("apiKey").focus(); return; }
-      node.textContent = t("connTesting");
+
+    let modelRequest, keyTimer, connectionStatus, editingAddress = false;
+    function showConnection(state, detail = t(state)) {
+      connectionStatus = state;
+      const summary = $("connectionSummary");
+      const message = $("connectionState");
+      summary.dataset.state = message.dataset.state = state;
+      summary.textContent = t(state);
+      if (message.textContent !== detail) message.textContent = detail;
+    }
+
+    // The catalog poll also checks authentication, even with no selected model.
+    async function refreshModelState() {
+      if (modelRequest || keyTimer || !token() || editingAddress) return;
+      const request = new AbortController();
+      modelRequest = request;
+      const timeout = setTimeout(() => request.abort(), 10000);
       try {
-        const response = await fetch(apiUrl("/v1/models"), { headers: headers() });
-        if (!response.ok) { node.textContent = t("connHttp", { code: response.status }); return; }
-        const data = await response.json();
-        node.textContent = t("connOk", { n: (data.data || []).length });
+        const response = await fetch(apiUrl("/v1/models"), {
+          headers: headers(), cache: "no-store", signal: request.signal
+        });
+        if (request !== modelRequest) return;
+        if (response.status === 401 || response.status === 403) {
+          showConnection("denied", t("connDenied"));
+          modelInfo = {};
+          renderModelState();
+          return;
+        }
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const catalog = await response.json();
+        // An empty trunk catalog can encode a nil Go slice as JSON null.
+        const data = catalog.data === null ? [] : catalog.data;
+        if (request !== modelRequest) return;
+        if (!Array.isArray(data)) throw new Error("Invalid model list");
+        const connected = connectionStatus === "online";
+        modelInfo = Object.fromEntries(data.map(model => [model.id, modelDetails(model)]));
+        if (!connected) void refreshRouterVersion();
+        if (!connected || (!$("model").value && data.length)) updateModelPicker(data);
+        showConnection("online", t("connModels", { n: data.length }));
+        renderModelState();
       } catch {
-        node.textContent = t("connFailed");
+        if (request !== modelRequest) return;
+        showConnection("offline", t("connFailed"));
+        modelInfo = {};
+        renderModelState();
+      } finally {
+        clearTimeout(timeout);
+        if (request === modelRequest) modelRequest = null;
       }
+    }
+
+    function resetConnection() {
+      clearTimeout(keyTimer);
+      keyTimer = null;
+      modelRequest?.abort();
+      modelRequest = null;
+      versionRequest++;
+      $("routerVersion").textContent = "";
+      showConnection(token() ? "checking" : "missing");
+    }
+    function loadModels() {
+      resetConnection();
+      if (!token()) { openSettings(); $("apiKey").focus(); return; }
+      void refreshModelState();
     }
 
     // ── Sending ───────────────────────────────
@@ -3421,14 +3446,27 @@
       if (visibleConversation) void copyText(conversationText(), event.currentTarget);
     };
     $("refreshModels").onclick = loadModels;
-    $("testConnection").onclick = testConnection;
-    $("apiKey").onchange = () => { saveApiKey(); updateVoiceButton(); if (token()) loadModels(); else refreshRouterVersion(); };
+    $("apiKey").oninput = () => {
+      resetConnection();
+      updateVoiceButton();
+      if (token()) keyTimer = setTimeout(loadModels, 600);
+    };
+    $("apiKey").onchange = saveApiKey;
     $("rememberKey").onchange = saveApiKey;
     $("apiKey").onkeydown = (event) => {
       if (event.key !== "Enter") return;
       event.preventDefault(); saveApiKey(); loadModels();
     };
-    $("baseUrl").onchange = () => { cancelSpokenTurn(); updatePageReaderSetting(); saveSettings(); if (token()) loadModels(); else { refreshRouterVersion(); refreshModelState(); } };
+    // Wait for the complete address before sending credentials.
+    $("baseUrl").oninput = () => { editingAddress = true; resetConnection(); };
+    $("baseUrl").onchange = () => {
+      cancelSpokenTurn(); updatePageReaderSetting(); saveSettings();
+    };
+    $("baseUrl").onblur = () => {
+      if (!editingAddress) return;
+      editingAddress = false;
+      if (token()) loadModels();
+    };
     $("model").onchange = () => { cancelSpokenTurn(); updateVoiceButton(); saveSettings(); refreshModelState(); applyThinkingToModel(); if (logsOpen) streamLogs(); };
     $("systemPrompt").onchange = saveSettings;
     $("temperature").oninput = () => { $("temperatureValue").textContent = $("temperature").value; saveSettings(); };
@@ -3805,9 +3843,8 @@
         catch { status("Could not load request and response sources from browser storage."); }
         if (!currentId) await newChat(); else render();
         setupTranscription();
-        if (!localStorage.getItem(SETTINGS_SEEN_KEY)) { openSettings(); localStorage.setItem(SETTINGS_SEEN_KEY, "1"); }
-        if (token()) loadModels(); else refreshModelState();
       } catch (error) { status(error.message); }
+      loadModels();
     })();
   </script>
 </body>
