@@ -32,13 +32,14 @@ func startExec(t execTarget, output io.Writer) (*managedProc, error) {
 		marker = rand.Text()
 		cmd.Env = append(os.Environ(), execMarker+marker)
 	}
-	if err := cmd.Start(); err != nil {
+	release, err := startExecProcess(cmd)
+	if err != nil {
 		return nil, err
 	}
 	if marker != "" {
 		writeExecPid(t.label, cmd.Process.Pid, os.Getpid(), marker)
 	}
-	return &managedProc{cmd: cmd, stop: func(force bool) {
+	return &managedProc{cmd: cmd, release: release, stop: func(force bool) {
 		sig := syscall.SIGTERM
 		if force {
 			sig = syscall.SIGKILL

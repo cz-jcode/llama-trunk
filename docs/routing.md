@@ -96,6 +96,11 @@ These settings apply both to `default` and to each entry under `nodes`.
 | `cache_seconds` | No | `5` | How long to reuse a fetched model catalog. Set to `0` to use the default. |
 | `timeout_seconds` | No | `5` | Time limit for fetching the catalog, including any follow-up probe to identify the backend type. Set to `0` to use the default. |
 
+On Linux, if the router crashes or receives `SIGKILL`, the kernel kills
+each direct `exec` child. Use an argument list to start the backend directly.
+If you need a shell script, use `exec` for its final command so the backend
+replaces the shell. Separate grandchildren can survive a forced shutdown.
+
 For plain HTTP or HTTPS with a certificate trusted by the system, omit
 `ca_file` and `insecure`. For HTTPS with a private CA, set
 `ca_file: .tls/backend-ca.pem` and leave `insecure` at its default.

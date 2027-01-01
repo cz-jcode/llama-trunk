@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"syscall"
@@ -85,5 +86,41 @@ func TestKillStaleExecNoFile(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if killStaleExec(execTarget{label: "missing-node", args: []string{"/bin/sleep", "300"}}) {
 		t.Fatal("killStaleExec reported a kill without a pid file")
+	}
+}
+
+// Simulate a router exiting without running Supervisor.Stop. The direct
+// backend must exit even if the router never gets a chance to send signals.
+func TestExecParentExit(t *testing.T) {
+	if os.Getenv("TRUNK_TEST_EXEC_PARENT") == "1" {
+		_, err := startExec(execTarget{label: "speech", args: []string{"/bin/sleep", "30"}}, os.Stdout)
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.Exit(0)
+	}
+
+	t.Chdir(t.TempDir())
+	parent := exec.Command(os.Args[0], "-test.run=^TestExecParentExit$")
+	parent.Env = append(os.Environ(), "TRUNK_TEST_EXEC_PARENT=1")
+	if err := parent.Run(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(execPidFile("speech"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pid, owner int
+	var marker string
+	if _, err := fmt.Sscan(string(data), &pid, &owner, &marker); err != nil || owner != parent.Process.Pid {
+		t.Fatalf("invalid child record: %q", data)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for hasExecMarker(pid, marker) {
+		if time.Now().After(deadline) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatal("backend survived router exit")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
