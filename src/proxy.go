@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -148,6 +149,28 @@ func (ps *ProxyServer) loadChatHTML(path string) error {
 		page = bytes.Replace(page, []byte(`<body data-transcription-model="">`),
 			[]byte(`<body data-transcription-model="`+html.EscapeString(model)+`">`), 1)
 	}
+	if model := strings.TrimSpace(ps.cfg.UI.SpeechModel); model != "" {
+		pause := 1200
+		if ms := ps.cfg.UI.SpeechSilenceMS; ms != nil {
+			pause = *ms
+		}
+		var tags strings.Builder
+		choices := []SpeechOption{{
+			Model: model, Voice: ps.cfg.UI.SpeechVoice, Description: ps.cfg.UI.SpeechDescription,
+		}}
+		choices = append(choices, ps.cfg.UI.SpeechOptions...)
+		for _, choice := range choices {
+			if _, _, ok := ps.resolveNode(choice.Model); !ok {
+				continue
+			}
+			fmt.Fprintf(&tags, `<meta name="speech-model" content="%s" data-voice="%s" data-silence-ms="%d" data-description="%s">`,
+				html.EscapeString(choice.Model), html.EscapeString(strings.TrimSpace(choice.Voice)), pause,
+				html.EscapeString(strings.TrimSpace(choice.Description)))
+		}
+		if tags.Len() > 0 {
+			page = bytes.Replace(page, []byte(`<meta name="speech-model" content="">`), []byte(tags.String()), 1)
+		}
+	}
 	if ps.pageReader != nil {
 		page = bytes.Replace(page, []byte(`<meta name="trunk-page-reader" content="off">`),
 			[]byte(`<meta name="trunk-page-reader" content="on">`), 1)
@@ -210,14 +233,26 @@ func (ps *ProxyServer) loadChatAssets(dir string) error {
 	}
 	ps.chatHTML = bytes.Replace(ps.chatHTML, []byte(`<meta name="pdf-integrity" content="">`),
 		[]byte(`<meta name="pdf-integrity" content="sha256-`+ps.chatAssetScriptHash+`">`), 1)
+	if voice, err := os.ReadFile(filepath.Join(dir, "voice.js")); err == nil {
+		assets["/chat/voice.js"] = chatAsset{contentType: "text/javascript; charset=utf-8", data: voice}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	ps.chatAssets = assets
 	return nil
 }
 
-func (ps *ProxyServer) chatScriptSrc() string {
+// Worklet modules have no integrity option. Allow only the static module
+// at the request host and reject any CSP syntax in the Host header.
+var chatAssetHost = regexp.MustCompile(`^([a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(:[0-9]+)?$`)
+
+func (ps *ProxyServer) chatScriptSrc(host string) string {
 	src := "'sha256-" + ps.chatScriptHash + "'"
 	if ps.chatAssetScriptHash != "" {
 		src += " 'sha256-" + ps.chatAssetScriptHash + "'"
+	}
+	if _, ok := ps.chatAssets["/chat/voice.js"]; ok && chatAssetHost.MatchString(host) {
+		src += " " + host + "/chat/voice.js"
 	}
 	return src
 }
@@ -251,7 +286,7 @@ func (ps *ProxyServer) handle(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Referrer-Policy", "no-referrer")
-			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src "+ps.chatScriptSrc()+"; style-src 'unsafe-inline'; connect-src 'self' https://api.duckduckgo.com https://api.gdeltproject.org https://hn.algolia.com https://en.wikipedia.org; img-src data: blob:; worker-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src "+ps.chatScriptSrc(r.Host)+"; style-src 'unsafe-inline'; connect-src 'self' https://api.duckduckgo.com https://api.gdeltproject.org https://hn.algolia.com https://en.wikipedia.org; img-src data: blob:; worker-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
 			w.Header().Set("Content-Length", strconv.Itoa(len(ps.chatHTML)))
 			if r.Method == http.MethodGet {
 				_, _ = w.Write(ps.chatHTML)
@@ -266,6 +301,9 @@ func (ps *ProxyServer) handle(w http.ResponseWriter, r *http.Request) {
 	// Security middleware: CORS preflight, client authentication, CSRF origin.
 	if ps.applyCORS(w, r) {
 		return
+	}
+	if r.URL.Path == realtimePath {
+		realtimeAuth(r)
 	}
 	if !ps.authenticate(w, r) {
 		return
@@ -284,6 +322,10 @@ func (ps *ProxyServer) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/v1/models" && r.Method == http.MethodGet {
 		ps.handleV1Models(w, r)
+		return
+	}
+	if r.URL.Path == realtimePath {
+		ps.handleRealtime(w, r)
 		return
 	}
 	ps.handleProxy(w, r)
@@ -750,6 +792,10 @@ func (ps *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 			r.Header.Set("Content-Type", contentType)
 		}
 		stripped = "" // The multipart body is ready to forward without a JSON rewrite.
+	}
+	if r.URL.Path == "/v1/audio/speech" && up.PiperPath != "" {
+		ps.forwardPiper(w, r, up, bodyBytes, stripped)
+		return
 	}
 	ps.ups.Forward(w, r, up, bodyBytes, stripped)
 }

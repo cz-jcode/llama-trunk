@@ -113,6 +113,10 @@ func joinJob(job uintptr, pid int) error {
 	return nil
 }
 
+// killStaleExec is a no-op on Windows: the job object with KillOnClose already
+// tore the tree down when the previous router run exited, so no orphan exists.
+func killStaleExec(t execTarget) bool { return false }
+
 func runExecChild() {
 	if len(os.Args) < 4 || os.Args[1] != execChildArg {
 		return

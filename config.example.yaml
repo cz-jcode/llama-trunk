@@ -16,7 +16,8 @@
 # `exec` — the executable (binary or script) that runs it; the router spawns
 # it at start, relays its output to the log, and kills the tree on shutdown.
 # `retries` (default 0) restarts an exec process after a crash.
-# A node without `exec` is a remote server reached by `url` only.
+# Set enabled: false on a node or default to skip it entirely (default true).
+# Without exec, the router connects to an existing service.
 
 # Precise statement of what this deployment is, reported by
 # GET /trunk/v1/status.
@@ -47,7 +48,23 @@ ui:
   enabled: true                      # toggle the chat UI on/off
   html: chat/chat.html
   assets: chat/assets
-  # transcription_model: speech/whisper-large-v3-turbo  # enable after configuring a transcription backend
+  # transcription_model: speech/parakeet-tdt-0.6b-v3  # enable after configuring a transcription backend
+  # speech_model: supertonic/supertonic-3
+  # speech_voice: M1
+  # speech_description: "Higher male, varied pitch"
+  # speech_options:                # additional choices in chat settings
+  #   - {model: supertonic/supertonic-3, voice: M2, description: "Deep male, moderate pace"}
+  #   - {model: supertonic/supertonic-3, voice: M3, description: "Low male, brisk"}
+  #   - {model: supertonic/supertonic-3, voice: M4, description: "Mid male, steady"}
+  #   - {model: supertonic/supertonic-3, voice: M5, description: "Deep male, slow and steady"}
+  #   - {model: supertonic/supertonic-3, voice: F1, description: "Mid female, measured"}
+  #   - {model: supertonic/supertonic-3, voice: F2, description: "High female, brisk and varied"}
+  #   - {model: supertonic/supertonic-3, voice: F3, description: "Lower female, slow"}
+  #   - {model: supertonic/supertonic-3, voice: F4, description: "High female, fast and steady"}
+  #   - {model: supertonic/supertonic-3, voice: F5, description: "Low female, moderate pace"}
+  #   - {model: piper/default, voice: en_US-ryan-medium, description: "Ryan, English"}
+  #   - {model: piper/default, voice: cs_CZ-jirka-medium, description: "Jirka, Czech"}
+  # speech_silence_ms: 700         # default 1200, 0 for manual sending
 
 topologies:
   main:
@@ -69,23 +86,23 @@ topologies:
         url: http://127.0.0.1:8090
         api_key: $INDEXER_TOKEN
         exec: [/path/to/indexer, --port, "8090"]   # argv list, exec'd directly
-      # - name: speech
-      #   url: http://127.0.0.1:8095  # OpenAI-compatible transcription server
-      #   api_key: $SPEECH_TOKEN     # omit if the backend needs no token
-      #   # Optional: launch whisper.cpp locally (install the server, model, and ffmpeg first).
-      #   exec:
-      #     - ./.build/whisper.cpp/build/bin/whisper-server
-      #     - --model
-      #     - .build/models/ggml-large-v3-turbo-q5_0.bin
-      #     - --host
-      #     - 127.0.0.1
-      #     - --port
-      #     - "8095"
-      #     - --inference-path
-      #     - /v1/audio/transcriptions
-      #     - --language
-      #     - auto
-      #     - --convert
+      # Optional voice services. See docs/voice.md before enabling them.
+      - name: piper
+        enabled: false
+        url: http://127.0.0.1:8096
+        piper_path: /synthesize      # use / for older native Piper servers
+        exec: [./.build/piper-venv/bin/python, -m, piper_tts.http_server,
+               --model, en_US-ryan-medium, --data-dir, .build/models,
+               --host, 127.0.0.1, --port, "8096"]
+      - name: supertonic
+        enabled: false
+        url: http://127.0.0.1:8097
+        exec: [env, SUPERTONIC_CACHE_DIR=.build/models/supertonic-3, SUPERTONIC_INTRA_OP_THREADS=4, ./.build/supertonic-venv/bin/supertonic, serve, --model, supertonic-3, --host, 127.0.0.1, --port, "8097"]
+      - name: speech
+        enabled: false
+        url: http://127.0.0.1:8095
+        api_key: $SPEECH_TOKEN
+        exec: [./.build/parakeet-venv/bin/python, scripts/parakeet-server.py, --port, "8095"]
   rtx3080:
     export_logs: false              # enable here too to serve logs to a parent trunk
     default:

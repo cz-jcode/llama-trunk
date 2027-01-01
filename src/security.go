@@ -26,6 +26,7 @@ import (
 // surface and excludes administrative endpoints (/props, /slots, /tools,
 // /metrics, …) that must not be reachable through the router.
 var defaultForwardPaths = []string{
+	realtimePath,
 	"/v1/chat/completions",
 	"/chat/completions",
 	"/v1/completions",
@@ -41,6 +42,7 @@ var defaultForwardPaths = []string{
 	"/v1/responses",
 	"/responses",
 	"/v1/messages",
+	"/v1/audio/speech",
 	"/v1/audio/transcriptions",
 	"/audio/transcriptions",
 	"/tts",
@@ -170,7 +172,14 @@ func (ps *ProxyServer) setCORSOrigin(w http.ResponseWriter, origin string) {
 // origin (CSRF defence); origin-less server-to-server clients pass.
 func (ps *ProxyServer) checkOrigin(w http.ResponseWriter, r *http.Request) bool {
 	switch r.Method {
-	case http.MethodGet, http.MethodHead, http.MethodOptions:
+	case http.MethodGet:
+		if r.URL.Path != realtimePath {
+			return true
+		}
+		if r.TLS == nil && ps.uiEnabled() && strings.EqualFold(r.Header.Get("Origin"), "http://"+r.Host) {
+			return true
+		}
+	case http.MethodHead, http.MethodOptions:
 		return true
 	}
 	origin := r.Header.Get("Origin")

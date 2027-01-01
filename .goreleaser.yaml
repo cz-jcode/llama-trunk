@@ -32,6 +32,8 @@ archives:
       - LICENSE
       - NOTICE
       - config.example.yaml
+      - download-models.sh
+      - scripts/parakeet-*
       - docs/**/*
       - chat/chat.html
       - chat/**/*

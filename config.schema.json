@@ -57,6 +57,18 @@
         "enabled": { "type": "boolean", "description": "Toggle the chat UI. Default true." },
         "html": { "type": "string", "description": "Path to chat.html." },
         "assets": { "type": "string", "description": "Directory with vendor/ chat assets." },
+        "speech_model": { "type": "string", "description": "Optional TTS model ID for spoken chat turns. Requires transcription_model." },
+        "speech_silence_ms": { "type": "integer", "minimum": 0, "default": 1200, "description": "Pause after speech before sending a spoken turn. Zero disables automatic submission." },
+        "speech_description": { "type": "string", "description": "Optional display hint for the default speech voice." },
+        "speech_options": {
+          "type": "array",
+          "description": "Additional speech model and voice pairs in chat settings.",
+          "items": {
+            "type": "object", "required": ["model"], "additionalProperties": false,
+            "properties": { "model": { "type": "string", "minLength": 1 }, "voice": { "type": "string" }, "description": { "type": "string" } }
+          }
+        },
+        "speech_voice": { "type": "string", "description": "Voice for speech_model. Defaults to the server default." },
         "transcription_model": {
           "type": "string",
           "description": "Optional model ID for chat audio transcription. Use node/model for a named node or a bare ID for the default backend."
@@ -115,11 +127,14 @@
     "node": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["url"],
+      "if": { "required": ["enabled"], "properties": { "enabled": { "const": false } } },
+      "else": { "required": ["url"] },
       "properties": {
+        "enabled": { "type": "boolean", "default": true, "description": "Set false to skip this backend entirely, including exec." },
         "name": { "type": "string", "pattern": "^[^/]+$", "description": "Model prefix for upstream nodes (required there); optional for default." },
         "url": { "type": "string", "pattern": "^https?://" },
         "api_key": { "type": "string" },
+        "piper_path": { "enum": ["/synthesize", "/"], "description": "Translate model default on /v1/audio/speech to the native Piper HTTP path." },
         "exec": {
           "description": "Executable (binary or script) that runs this node. The router spawns it at start, relays its output to the log, and kills the tree on shutdown. Optional — without it the node is a remote server reached by url. A string runs through sh -c on Unix or cmd.exe on Windows. An argument list launches the executable directly.",
           "oneOf": [

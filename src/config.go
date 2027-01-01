@@ -128,6 +128,12 @@ func (s *ServerConfig) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
+type SpeechOption struct {
+	Model       string `yaml:"model" json:"model"`
+	Voice       string `yaml:"voice" json:"voice"`
+	Description string `yaml:"description" json:"description,omitempty"`
+}
+
 type UIConfig struct {
 	// Enabled toggles the chat UI. Unset means true.
 	Enabled *bool  `yaml:"enabled"`
@@ -135,6 +141,13 @@ type UIConfig struct {
 	Assets  string `yaml:"assets"`
 	// TranscriptionModel enables audio transcription controls for this model ID.
 	TranscriptionModel string `yaml:"transcription_model"`
+	// SpeechModel adds a spoken turn alongside dictation when both models are set.
+	SpeechModel       string         `yaml:"speech_model"`
+	SpeechVoice       string         `yaml:"speech_voice"`
+	SpeechDescription string         `yaml:"speech_description"`
+	SpeechOptions     []SpeechOption `yaml:"speech_options"`
+	// Nil selects the default pause. Zero keeps manual submission.
+	SpeechSilenceMS *int `yaml:"speech_silence_ms"`
 }
 
 func (s ServerConfig) hasClientKeys() bool {
@@ -152,9 +165,10 @@ func (u UIConfig) enabled() bool {
 // UpstreamConfig is one node: the home backend (`default`) or a chained
 // upstream. Name becomes the model prefix ("<name>/<model id>").
 type UpstreamConfig struct {
-	Name   string `yaml:"name"`
-	URL    string `yaml:"url"`
-	APIKey string `yaml:"api_key"`
+	Enabled *bool  `yaml:"enabled,omitempty"`
+	Name    string `yaml:"name"`
+	URL     string `yaml:"url"`
+	APIKey  string `yaml:"api_key"`
 
 	// Exec is the executable (a binary or script) that runs this node. The
 	// router spawns it at start, relays its stdout/stderr to the log, and
@@ -179,6 +193,28 @@ type UpstreamConfig struct {
 	// Insecure skips TLS certificate verification, for LAN nodes with
 	// self-signed certs.
 	Insecure bool `yaml:"insecure"`
+	// PiperPath adapts OpenAI speech requests to a native Piper HTTP server.
+	PiperPath string `yaml:"piper_path"`
+}
+
+// Read enabled first so an inactive node can keep incomplete settings.
+func (u *UpstreamConfig) UnmarshalYAML(n *yaml.Node) error {
+	var flag struct {
+		Enabled *bool `yaml:"enabled"`
+	}
+	if err := n.Decode(&flag); err != nil {
+		return err
+	}
+	if flag.Enabled != nil && !*flag.Enabled {
+		*u = UpstreamConfig{Enabled: flag.Enabled}
+		return nil
+	}
+	type plain UpstreamConfig
+	return n.Decode((*plain)(u))
+}
+
+func (u *UpstreamConfig) enabled() bool {
+	return u != nil && (u.Enabled == nil || *u.Enabled)
 }
 
 // ExecSpec holds a shell command string or an argument list for a direct launch.
@@ -261,28 +297,30 @@ func (c *Config) resolveTopology() error {
 	if name == "" {
 		name = defaultTopology
 	}
-	if t, ok := c.Topologies[name]; ok {
-		c.Topology = name
-		c.Default = t.Default
-		c.Nodes = t.Nodes
-		c.ExportLogs = t.ExportLogs
-		return nil
+	t, ok := c.Topologies[name]
+	if !ok && len(c.Topologies) == 1 {
+		for key, only := range c.Topologies {
+			name, t = key, only
+		}
+	} else if !ok {
+		names := make([]string, 0, len(c.Topologies))
+		for k := range c.Topologies {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		return fmt.Errorf("topology %q not found; available: %s (set $TOPOLOGY)", name, strings.Join(names, ", "))
 	}
-	if len(c.Topologies) == 1 {
-		for k, t := range c.Topologies {
-			c.Topology = k
-			c.Default = t.Default
-			c.Nodes = t.Nodes
-			c.ExportLogs = t.ExportLogs
-			return nil
+	c.Topology, c.ExportLogs = name, t.ExportLogs
+	c.Default, c.Nodes = nil, nil
+	if t.Default.enabled() {
+		c.Default = t.Default
+	}
+	for _, node := range t.Nodes {
+		if node.enabled() {
+			c.Nodes = append(c.Nodes, node)
 		}
 	}
-	names := make([]string, 0, len(c.Topologies))
-	for k := range c.Topologies {
-		names = append(names, k)
-	}
-	sort.Strings(names)
-	return fmt.Errorf("topology %q not found; available: %s (set $TOPOLOGY)", name, strings.Join(names, ", "))
+	return nil
 }
 
 // expandSecret resolves a leading "$VAR" (or "${VAR}") against the
@@ -299,6 +337,14 @@ func expandSecret(v string) string {
 // Validate checks the config for logical errors and returns the first
 // issue found.
 func (c *Config) Validate() error {
+	if ms := c.UI.SpeechSilenceMS; ms != nil && *ms < 0 {
+		return fmt.Errorf("ui.speech_silence_ms must be non-negative")
+	}
+	for i, option := range c.UI.SpeechOptions {
+		if strings.TrimSpace(option.Model) == "" {
+			return fmt.Errorf("ui.speech_options[%d] needs a model", i)
+		}
+	}
 	seenKeys := make(map[string]bool, len(c.Server.APIKeys))
 	for i, client := range c.Server.APIKeys {
 		if client.Key == "" || strings.TrimSpace(client.Key) != client.Key || strings.ContainsAny(client.Key, "\r\n") {
@@ -352,6 +398,13 @@ func (c *Config) Validate() error {
 	return nil
 }
 
+func validatePiperPath(u *UpstreamConfig) error {
+	if u.PiperPath != "" && u.PiperPath != "/" && u.PiperPath != "/synthesize" {
+		return fmt.Errorf("invalid piper_path %q, expected / or /synthesize", u.PiperPath)
+	}
+	return nil
+}
+
 // validateDefault checks the optional home backend. Its name is optional;
 // models are served bare, so the name only labels.
 func validateDefault(u *UpstreamConfig) error {
@@ -366,7 +419,7 @@ func validateDefault(u *UpstreamConfig) error {
 			return err
 		}
 	}
-	return nil
+	return validatePiperPath(u)
 }
 
 func validateNode(u *UpstreamConfig, where string) error {
@@ -387,5 +440,5 @@ func validateNode(u *UpstreamConfig, where string) error {
 			return fmt.Errorf("node %s: %w", u.Name, err)
 		}
 	}
-	return nil
+	return validatePiperPath(u)
 }
