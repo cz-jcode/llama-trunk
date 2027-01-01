@@ -65,7 +65,8 @@
     #clearChats { color:var(--danger); border-color:currentColor; }
     main { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; background:var(--bg); grid-column:2; }
     .topbar { display:flex; align-items:center; gap:.35rem; padding:.5rem .75rem; border-bottom:1px solid var(--border-soft); background:var(--bg); }
-    .status { color:var(--muted); font-size:.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .status { font-size:.85rem; text-align:center; overflow-wrap:anywhere; }
+    .status:not(:empty) { margin-bottom:.45rem; }
     .grow { flex:1; }
     .chat-scroll { flex:1; min-height:0; overflow:auto; }
     .messages { width:min(1080px,100%); margin:0 auto; padding:2rem 1rem 1rem; display:flex; flex-direction:column; gap:1.25rem; }
@@ -176,7 +177,7 @@
     .side-hover { margin-left:auto; color:var(--muted); font-size:.7rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
     .side-body { display:flex; flex:1; min-height:0; }
     .side-body canvas { flex:1; min-width:0; cursor:crosshair; }
-    .stats-strip { display:flex; align-items:center; gap:.5rem; padding:.15rem 1rem .3rem; color:var(--muted); font-size:.75rem; }
+    #statsCount:not(:empty) { text-align:right; padding:.15rem 1rem .3rem; color:var(--muted); font-size:.75rem; }
     .topo-panel { display:none; width:min(1080px,100%); margin:.4rem auto 0; border:1px solid var(--border); border-radius:12px; background:var(--surface); padding:.6rem .9rem; font-size:.8rem; }
     .topo-panel.open { display:block; }
     .topo-panel ul { margin:.1rem 0; padding-left:0; list-style:none; }
@@ -300,6 +301,7 @@
           <div class="composer-wrap">
             <div class="composer-inner">
               <div id="attachments" class="attachments" aria-live="polite"></div>
+              <div id="status" class="status" role="status"></div>
               <form id="composer" class="composer">
                 <input id="fileInput" type="file" multiple hidden>
                 <textarea id="input" aria-label="Message" title="Enter sends, Shift+Enter adds a line. Choose how to send each attachment before sending." placeholder="Write a message… You can paste an image from the clipboard."></textarea>
@@ -368,10 +370,7 @@
           <div class="side-body"><canvas id="genCanvas"></canvas></div>
         </div>
       </div>
-      <div class="stats-strip">
-        <span id="status" class="status grow"></span>
-        <span id="statsCount"></span>
-      </div>
+      <div id="statsCount"></div>
       <div id="logsDrawer" class="logs-drawer">
         <div class="logs-head">
           <strong>Model logs</strong>
