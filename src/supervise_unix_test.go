@@ -20,6 +20,15 @@ func startStaleSleep(t *testing.T, label string, owner int, marker string) *exec
 	if err := proc.Start(); err != nil {
 		t.Skip("/bin/sleep unavailable:", err)
 	}
+	// Start returns before the child's execve installs its environment; wait
+	// for the marker to appear so killStaleExec does not race that window.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if hasExecMarker(proc.Process.Pid, "test-marker") {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	t.Cleanup(func() {
 		if proc.ProcessState == nil {
 			_ = proc.Process.Kill()
