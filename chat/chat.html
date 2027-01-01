@@ -197,6 +197,10 @@
     .topo-model.loaded::before { background:var(--ok); }
     .topo-error { color:var(--danger); font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-left:1.05rem; }
     .topo-mem { flex-basis:100%; color:var(--muted); font-size:.72rem; overflow-wrap:anywhere; white-space:pre-line; line-height:1.55; }
+    .topo-hw-btn { padding:.15rem .3rem; border-radius:6px; color:var(--muted); flex-shrink:0; }
+    .topo-hw-btn svg { display:block; }
+    .topo-hw-btn.open { color:var(--accent); background:var(--soft); }
+    .topo-hw { margin:.15rem 0 .2rem 1.05rem; }
     .topo-empty { color:var(--muted); font-size:.72rem; margin:.1rem 0 .1rem 1.05rem; }
     .topo-empty.topo-down { color:var(--danger); }
     .legend { display:inline-flex; align-items:center; gap:.3rem; }
@@ -493,7 +497,7 @@
       apiKey:"API key", rememberKey:"Remember key in this browser",
       systemPrompt:"System prompt", temperature:"Temperature",
       thinkingSetting:"Thinking",
-      webTool:"Web: {name}", topoTitle:"Topology", topoLocal:"no model", topoCatalogUnavailable:"model list unavailable", topoHomeDown:"home unreachable", recentChats:"Recent", olderChats:"Older",
+      webTool:"Web: {name}", topoTitle:"Topology", topoLocal:"no model", topoCatalogUnavailable:"model list unavailable", topoHomeDown:"home unreachable", topoHardware:"Hardware", recentChats:"Recent", olderChats:"Older",
       exportChat:"Export chat",
       chartTitle:"Speeds over time", legendPrefill:"prefill", legendGen:"generation",
       logFollow:"follow", logClear:"Clear",
@@ -3394,7 +3398,26 @@
       svg.append(path);
       return svg;
     }
-    function topoNode(info) {
+    // Expanded hardware details survive the 5s topology refresh; keys are
+    // node paths ("root", "root/node", ...).
+    const topoHW = new Set();
+    function topoHWIcon() {
+      const NS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(NS, "svg");
+      const path = document.createElementNS(NS, "path");
+      svg.setAttribute("viewBox", "0 0 16 16");
+      svg.setAttribute("width", "12");
+      svg.setAttribute("height", "12");
+      svg.setAttribute("aria-hidden", "true");
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "currentColor");
+      path.setAttribute("stroke-width", "1.3");
+      path.setAttribute("stroke-linecap", "round");
+      path.setAttribute("d", "M4.5 4.5h7v7h-7zM6.75 6.75h2.5v2.5h-2.5zM6.5 4.5V2.5M9.5 4.5V2.5M6.5 13.5v-2M9.5 13.5v-2M4.5 6.5H2.5M4.5 9.5H2.5M13.5 6.5h-2M13.5 9.5h-2");
+      svg.append(path);
+      return svg;
+    }
+    function topoNode(info, key = "root") {
       const ul = document.createElement("ul");
       const li = document.createElement("li");
       const row = document.createElement("div");
@@ -3415,6 +3438,9 @@
         node.append(addrSpan);
       }
       row.append(node);
+      const hw = document.createElement("div");
+      hw.className = "topo-hw";
+      let hwShown = false;
       function appendMemory(label, memory) {
         if (!memory) return;
         const parts = [];
@@ -3441,12 +3467,33 @@
         const mem = document.createElement("span");
         mem.className = "topo-mem";
         mem.textContent = [lines, ...devices].join("\n");
-        row.append(mem);
+        hw.append(mem);
+        hwShown = true;
       }
       appendMemory("Host", info.node?.host_memory);
       appendMemory("Backend", info.memory);
       if (!info.node?.host_memory && !info.memory) appendMemory("Router", info.node?.memory);
+      if (hwShown) {
+        const open = topoHW.has(key);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "icon-button topo-hw-btn" + (open ? " open" : "");
+        btn.title = t("topoHardware");
+        btn.setAttribute("aria-label", t("topoHardware"));
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        btn.append(topoHWIcon());
+        btn.onclick = () => {
+          const nowOpen = !btn.classList.contains("open");
+          btn.classList.toggle("open", nowOpen);
+          btn.setAttribute("aria-expanded", String(nowOpen));
+          hw.hidden = !nowOpen;
+          if (nowOpen) topoHW.add(key); else topoHW.delete(key);
+        };
+        row.append(btn);
+        hw.hidden = !open;
+      }
       li.append(row);
+      if (hwShown) li.append(hw);
       const models = info.default || [];
       if (models.length) {
         const mwrap = document.createElement("div");
@@ -3477,7 +3524,7 @@
         li.append(err);
       }
       for (const up of info.upstreams || []) {
-        li.append(topoNode(up));
+        li.append(topoNode(up, key + "/" + (up.name || up.url || "node")));
       }
       ul.append(li);
       return ul;
