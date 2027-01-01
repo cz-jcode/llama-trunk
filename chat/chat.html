@@ -684,7 +684,8 @@
         if (elapsed > 200) { loudMs = 0; return; }
         if (db >= Math.max(-48, floor + 10)) {
           loudMs += elapsed;
-          if (loudMs >= 180) { done = true; trigger(); }
+          // Sustained speech only; brief sounds must not interrupt a reply.
+          if (loudMs >= 280) { done = true; trigger(); }
         } else {
           floor += (Math.max(-80, db) - floor) * 0.1;
           loudMs = 0;
@@ -1216,6 +1217,10 @@
               return;
             }
             setState("busy", "Waiting for " + turn.model + "…");
+            // Only now is it safe to listen for an interruption: the question
+            // is transcribed and a reply is about to be generated.
+            turn.guard = createMicrophoneMeter(turn.audio);
+            turn.guard?.start(turn.stream, detectSpeechOnset(() => bargeIn(turn)));
             turn.question = new AbortController();
             const speaker = createSpokenReply(turn);
             const splitter = createSentenceSplitter(speaker.feed);
@@ -1324,13 +1329,10 @@
             if (turn && turn !== spokenTurn) return;
             stopRecording = null;
             meter?.stop();
-            // Keep the mic live so the user can talk over the reply; the guard
-            // meter stops it the moment sustained speech starts.
-            if (turn) {
-              turn.guard?.stop();
-              turn.guard = createMicrophoneMeter(turn.audio);
-              turn.guard?.start(stream, detectSpeechOnset(() => bargeIn(turn)));
-            } else stream.getTracks().forEach(track => track.stop());
+            // The barge-in guard is armed later, only once a reply is about to
+            // be generated; arming it here would let noise discard this very
+            // question's transcription.
+            if (!turn) stream.getTracks().forEach(track => track.stop());
             if (failure || !send) {
               const reason = failure || "The microphone recording ended.";
               if (turn) finishTurn(turn, reason); else setState("idle", reason);
