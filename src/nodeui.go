@@ -94,6 +94,7 @@ func (ps *ProxyServer) handleUISession(w http.ResponseWriter, r *http.Request) {
 		Value:    sid,
 		Path:     nodeUIPrefix,
 		HttpOnly: true,
+		Secure:   r.TLS != nil, // plaintext LAN deployments keep working
 		SameSite: http.SameSiteLaxMode,
 	})
 	w.WriteHeader(http.StatusNoContent)
@@ -169,46 +170,11 @@ func (ps *ProxyServer) chainNodeUI(r *http.Request, name, path string, senderDep
 // the way out and rewriting root-relative URLs (and cookie paths) back to the
 // prefix on the way in.
 func (ps *ProxyServer) forwardNodeUI(w http.ResponseWriter, r *http.Request, up *UpstreamConfig, nodePath string, senderDepth int) {
-	var bodyBytes []byte
-	var err error
-	if r.Body != nil {
-		bodyBytes, err = readAllSized(r.Body, r.ContentLength)
-		if err != nil {
-			writeJSONError(w, http.StatusBadRequest, "could not read request body")
-			return
-		}
-	}
-	target := strings.TrimRight(up.URL, "/") + nodePath
-	if r.URL.RawQuery != "" {
-		target += "?" + r.URL.RawQuery
-	}
-	req, err := http.NewRequestWithContext(r.Context(), r.Method, target, bytes.NewReader(bodyBytes))
+	req, err := newUIProxyRequest(r, up, nodePath, senderDepth)
 	if err != nil {
 		writeJSONError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	for name, values := range r.Header {
-		// Origin/Referer are browser-only: a chained router would run its own
-		// CSRF check against the *client's* origin and reject the hop. The
-		// session cookie must never travel on either.
-		lower := strings.ToLower(name)
-		if isHopByHop(lower) || lower == "cookie" || lower == "host" ||
-			lower == "origin" || lower == "referer" {
-			continue
-		}
-		// With a node key the hop replaces the credential; without one the
-		// browser's own key (entered in the node UI) passes through.
-		if (lower == "authorization" || lower == "x-api-key") && up.APIKey != "" {
-			continue
-		}
-		for _, v := range values {
-			req.Header.Add(name, v)
-		}
-	}
-	if up.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+up.APIKey)
-	}
-	req.Header.Set("X-Upstream-Depth", strconv.Itoa(senderDepth+1))
 	client, err := ps.ups.clientFor(up)
 	if err != nil {
 		writeJSONError(w, http.StatusBadGateway, "node "+up.Name+": "+err.Error())
@@ -220,7 +186,54 @@ func (ps *ProxyServer) forwardNodeUI(w http.ResponseWriter, r *http.Request, up 
 		return
 	}
 	defer resp.Body.Close()
-	prefix := uiPrefixFor(up.Name)
+	copyUIResponse(w, resp, uiPrefixFor(up.Name))
+}
+
+// newUIProxyRequest builds the hop: body, target and filtered headers. Origin
+// and Referer are browser-only (a chained router would CSRF-check the
+// client's origin) and the session cookie must never travel on. With a node
+// key the hop replaces the browser's credential; without one the browser's
+// own key passes through untouched.
+func newUIProxyRequest(r *http.Request, up *UpstreamConfig, nodePath string, senderDepth int) (*http.Request, error) {
+	var bodyBytes []byte
+	if r.Body != nil {
+		b, err := readAllSized(r.Body, r.ContentLength)
+		if err != nil {
+			return nil, err
+		}
+		bodyBytes = b
+	}
+	target := strings.TrimRight(up.URL, "/") + nodePath
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+	req, err := http.NewRequestWithContext(r.Context(), r.Method, target, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	for name, values := range r.Header {
+		lower := strings.ToLower(name)
+		if isHopByHop(lower) || lower == "cookie" || lower == "host" ||
+			lower == "origin" || lower == "referer" {
+			continue
+		}
+		if (lower == "authorization" || lower == "x-api-key") && up.APIKey != "" {
+			continue
+		}
+		for _, v := range values {
+			req.Header.Add(name, v)
+		}
+	}
+	if up.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+up.APIKey)
+	}
+	req.Header.Set("X-Upstream-Depth", strconv.Itoa(senderDepth+1))
+	return req, nil
+}
+
+// copyUIResponse relays a node response, scoping root-relative Location and
+// the node's session cookie to the proxy prefix.
+func copyUIResponse(w http.ResponseWriter, resp *http.Response, prefix string) {
 	for name, values := range resp.Header {
 		if isHopByHop(name) || isBackendCORSHeader(name) {
 			continue
@@ -243,8 +256,12 @@ func (ps *ProxyServer) forwardNodeUI(w http.ResponseWriter, r *http.Request, up 
 			}
 		}
 	}
-	// HTML pages and the JS/CSS the UI references may both carry root-relative
-	// URLs; node JSON payloads are data and stay untouched.
+	writeUIBody(w, resp, prefix)
+}
+
+// writeUIBody rewrites root-relative URLs in HTML/JS/CSS text; node JSON
+// payloads are data and stream through untouched.
+func writeUIBody(w http.ResponseWriter, resp *http.Response, prefix string) {
 	if isRewriteText(resp.Header.Get("Content-Type")) {
 		page, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 		if err != nil {
