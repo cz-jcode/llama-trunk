@@ -302,7 +302,7 @@
               <div id="attachments" class="attachments" aria-live="polite"></div>
               <form id="composer" class="composer">
                 <input id="fileInput" type="file" multiple hidden>
-                <textarea id="input" aria-label="Message" placeholder="Write a message… You can paste an image from the clipboard."></textarea>
+                <textarea id="input" aria-label="Message" title="Enter sends, Shift+Enter adds a line. Choose how to send each attachment before sending." placeholder="Write a message… You can paste an image from the clipboard."></textarea>
                 <div class="composer-tools">
                   <button id="attach" class="composer-button" type="button" title="Attach files (Alt+A)" aria-label="Attach files" aria-keyshortcuts="Alt+A"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
                   <button id="voice" class="composer-button" type="button" title="Direct Realtime session with the selected model" aria-haspopup="dialog" hidden disabled>
@@ -360,7 +360,6 @@
                 <button id="topoToggle" class="icon-button" title="Topology"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="4" r="2" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="12" cy="4" r="2" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="12" r="2" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M5.6 5.5 6.9 10.1M10.4 5.5 9.1 10.1M6 4h4" stroke="currentColor" stroke-width="1.3" fill="none"/></svg></button>
               </div>
               <div id="topoPanel" class="topo-panel"></div>
-              <div class="hint">Enter sends, Shift+Enter adds a line. Choose how to send each attachment before sending.</div>
             </div>
           </div>
         </div>
