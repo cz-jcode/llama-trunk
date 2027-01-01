@@ -671,6 +671,53 @@
       };
     }
 
+    // Fire once when sustained speech starts, e.g. to interrupt a reply.
+    function detectSpeechOnset(trigger) {
+      let last, loudMs = 0, floor = -60, done = false;
+      return (now, db) => {
+        if (done) return;
+        const elapsed = now - (last ?? now);
+        last = now;
+        if (elapsed > 200) { loudMs = 0; return; }
+        if (db >= Math.max(-45, floor + 12)) {
+          loudMs += elapsed;
+          if (loudMs >= 220) { done = true; trigger(); }
+        } else {
+          floor += (Math.max(-80, db) - floor) * 0.1;
+          loudMs = 0;
+        }
+      };
+    }
+
+    // Split streamed deltas into sentences; complete ones go to onSentence.
+    function createSentenceSplitter(onSentence) {
+      const ends = new Set([".", "!", "?", "…"]);
+      let buffer = "";
+      function emit() {
+        for (;;) {
+          let end = -1;
+          for (let i = 0; i < buffer.length; i += 1) {
+            const ch = buffer[i];
+            if (ch === "\n") { end = i + 1; break; }
+            if (!ends.has(ch)) continue;
+            let j = i;
+            while (ends.has(buffer[j + 1] ?? "")) j += 1;
+            // Only cut when the next character is known to be whitespace; a
+            // terminator at the buffer edge stays until more text or flush().
+            if (/\s/.test(buffer[j + 1] ?? "")) { end = j + 1; break; }
+          }
+          if (end === -1) return;
+          const sentence = buffer.slice(0, end);
+          buffer = buffer.slice(end);
+          if (sentence.trim()) onSentence(sentence);
+        }
+      }
+      return {
+        feed(text) { buffer += text; emit(); },
+        flush() { if (buffer.trim()) onSentence(buffer); buffer = ""; },
+      };
+    }
+
     function createMicrophoneMeter(sharedContext) {
       const canvas = $("microphoneMeter");
       const drawing = canvas.getContext("2d");
@@ -955,36 +1002,74 @@
         updateVoiceButton();
       }
 
-      async function speakReply(turn, text) {
-        const { signal } = turn.controller;
-        setState("busy", "Preparing spoken reply…");
-        const response = await fetch("/v1/audio/speech", {
-          method: "POST", headers: headers(), signal,
-          body: JSON.stringify({ model: speech.content, voice: speech.dataset.voice || "default",
-            input: text, response_format: "wav" }),
-        });
-        if (!response.ok) throw new Error("Speech synthesis returned HTTP " + response.status);
-        const buffer = await turn.audio.decodeAudioData(await response.arrayBuffer());
-        signal.throwIfAborted();
-        const source = turn.audio.createBufferSource();
-        source.buffer = buffer;
-        source.connect(turn.audio.destination);
-        setState("busy", "Speaking…");
-        await new Promise(resolve => {
-          const done = () => {
-            signal.removeEventListener("abort", done);
-            resolve();
-          };
-          source.onended = done;
-          signal.addEventListener("abort", done, { once: true });
-          source.start();
-        });
+      // Speak the reply sentence by sentence while the model keeps generating.
+      function createSpokenReply(turn) {
+        const signal = turn.question.signal;
+        const queue = [];
+        let tail = Promise.resolve(), failure = null;
+
+        async function playSentence(text) {
+          const response = await fetch("/v1/audio/speech", {
+            method: "POST", headers: headers(), signal,
+            body: JSON.stringify({ model: speech.content, voice: speech.dataset.voice || "default",
+              input: text, response_format: "wav" }),
+          });
+          if (!response.ok) throw new Error("Speech synthesis returned HTTP " + response.status);
+          const buffer = await turn.audio.decodeAudioData(await response.arrayBuffer());
+          signal.throwIfAborted();
+          const source = turn.audio.createBufferSource();
+          source.buffer = buffer;
+          source.connect(turn.audio.destination);
+          setState("busy", "Speaking…");
+          await new Promise(resolve => {
+            const done = () => {
+              signal.removeEventListener("abort", done);
+              resolve();
+            };
+            source.onended = done;
+            signal.addEventListener("abort", done, { once: true });
+            source.start();
+          });
+        }
+
+        function pump() {
+          tail = tail.then(async () => {
+            while (queue.length && !failure) {
+              await playSentence(queue.shift());
+              signal.throwIfAborted();
+            }
+          }).catch(error => { failure ??= error; });
+        }
+
+        return {
+          feed(sentence) {
+            const text = sentence.trim();
+            if (!text) return;
+            queue.push(text);
+            pump();
+          },
+          async finish() {
+            pump();
+            await tail;
+            if (failure) throw failure;
+          },
+        };
+      }
+      function bargeIn(turn) {
+        if (turn !== spokenTurn) return;
+        turn.guard?.stop();
+        turn.guard = null;
+        turn.questionSeq = (turn.questionSeq || 0) + 1;
+        turn.question?.abort();
+        void startRecording(turn);
       }
       function finishTurn(turn, text) {
         if (turn !== spokenTurn) return;
         spokenTurn = null;
         stopRecording = null;
         turn.meter?.stop();
+        turn.guard?.stop();
+        turn.question?.abort();
         turn.stream?.getTracks().forEach(track => track.stop());
         void turn.audio.close();
         setState("idle", text);
@@ -1003,6 +1088,9 @@
           if (turn) finishTurn(turn, reason); else setState("idle", reason);
           return;
         }
+        // A newer question or an interruption invalidates this transcription.
+        let seq = null;
+        if (turn) { turn.questionSeq = (turn.questionSeq || 0) + 1; seq = turn.questionSeq; }
         setState("busy", "Transcribing audio…");
         const startedAt = performance.now();
         const progress = setInterval(() => {
@@ -1028,17 +1116,22 @@
           const text = typeof result?.text === "string" ? result.text.trim() : "";
           clearInterval(progress);
           if (turn) {
-            if (turn !== spokenTurn) return;
+            if (turn !== spokenTurn || turn.questionSeq !== seq) return;
             if (!text) { listenAgain(turn); return; }
             if (currentId !== chatID || $("model").value !== turn.model) {
               finishTurn(turn, "Chat or model changed. Voice question discarded.");
               return;
             }
             setState("busy", "Waiting for " + turn.model + "…");
-            const reply = await send(null, null, { text, controller: turn.controller });
-            if (turn !== spokenTurn) return;
+            turn.question = new AbortController();
+            const speaker = createSpokenReply(turn);
+            const splitter = createSentenceSplitter(speaker.feed);
+            const reply = await send(null, null, { text, controller: turn.question, onSentence: splitter.feed });
+            if (turn !== spokenTurn || turn.questionSeq !== seq) return;
+            splitter.flush();
             if (!reply) { finishTurn(turn, "No reply to read aloud."); return; }
-            await speakReply(turn, reply);
+            await speaker.finish();
+            if (turn !== spokenTurn || turn.questionSeq !== seq) return;
             listenAgain(turn);
             return;
           }
@@ -1056,7 +1149,9 @@
           input.focus();
           setState("idle", "Transcript added to the draft.");
         } catch (error) {
-          if (turn) finishTurn(turn, "Voice chat failed: " + error.message);
+          if (turn) {
+            if (turn.questionSeq === seq) finishTurn(turn, "Voice chat failed: " + error.message);
+          }
           else setState("idle", "Transcription failed: " + error.message);
         } finally {
           clearInterval(progress);
@@ -1091,10 +1186,11 @@
         const chatID = currentId;
         if (!turn?.stream) setState("busy", "Waiting for microphone access…");
         const meter = createMicrophoneMeter(turn?.audio);
-        if (turn) turn.meter = meter;
+        if (turn) { turn.meter = meter; turn.guard?.stop(); turn.guard = null; }
         let stream;
         try {
-          stream = turn?.stream || await navigator.mediaDevices.getUserMedia({ audio: true });
+          stream = turn?.stream || await navigator.mediaDevices.getUserMedia(
+            turn ? { audio: { echoCancellation: true, noiseSuppression: true } } : { audio: true });
           if (turn && turn !== spokenTurn) { stream.getTracks().forEach(track => track.stop()); return; }
           if (turn) {
             turn.stream = stream;
@@ -1121,9 +1217,13 @@
             if (turn && turn !== spokenTurn) return;
             stopRecording = null;
             meter?.stop();
-            // Keep the permission for this session, but mute input until playback ends.
-            if (turn) stream.getAudioTracks()[0].enabled = false;
-            else stream.getTracks().forEach(track => track.stop());
+            // Keep the mic live so the user can talk over the reply; the guard
+            // meter stops it the moment sustained speech starts.
+            if (turn) {
+              turn.guard?.stop();
+              turn.guard = createMicrophoneMeter(turn.audio);
+              turn.guard?.start(stream, detectSpeechOnset(() => bargeIn(turn)));
+            } else stream.getTracks().forEach(track => track.stop());
             if (failure || !send) {
               const reason = failure || "The microphone recording ended.";
               if (turn) finishTurn(turn, reason); else setState("idle", reason);
@@ -2559,6 +2659,7 @@
               }
               roundContent += delta.content;
               assistant.content += delta.content;
+              if (spoken?.onSentence) spoken.onSentence(delta.content);
               if (currentId === stream.chatId && stream.markdown?.isConnected) {
                 renderMarkdown(stream.markdown, assistant.content);
                 chatScrollBottom();
