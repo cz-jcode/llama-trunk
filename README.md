@@ -37,6 +37,7 @@ service or server-side database. No Python or Docker required.
 - **[LAN discovery and pairing](docs/discovery.md):** find nearby routers and add them to the active topology with `pair nodes`.
 - **[Process supervision](docs/routing.md#node-parameters):** the router starts `exec` processes at startup, logs their output, and stops their entire process trees on shutdown.
 - **TLS and access control:** configure [TLS and CORS](config.example.yaml), [client API keys](docs/api-keys.md), and [per-node bearer tokens and CA bundles](docs/routing.md#node-parameters).
+- **[Built-in chat](docs/chat-ui.md):** streaming chat with web tools, attachments, and a request inspector. Spoken chat (Whisper → LLM → Piper), live voice, and per-message read-aloud are **beta**.
 
 ## Routing
 
@@ -198,7 +199,7 @@ The quick start connects the router to one backend. These guides cover more adva
 | [Client API keys](docs/api-keys.md) | One token or a list, per-client access, revocation |
 | [LAN discovery and pairing](docs/discovery.md) | Advertise routers, `pair nodes`, token profiles, troubleshooting |
 | [API endpoints](docs/endpoints.md) | OpenAI-compatible routes, management endpoints, log streaming, and the [OpenAPI specification](docs/openapi.yaml) |
-| [Chat UI](docs/chat-ui.md) | Web tools, attachments, the request inspector, speech to text, [Whisper → LLM → Piper](docs/chat-ui.md#spoken-chat-via-trunk), [live voice](docs/chat-ui.md#live-voice) |
+| [Chat UI](docs/chat-ui.md) | Web tools, attachments, the request inspector, speech to text, [Whisper → LLM → Piper](docs/chat-ui.md#spoken-chat-via-trunk) *(beta)*, [live voice](docs/chat-ui.md#live-voice) *(beta)* |
 
 ## Development
 

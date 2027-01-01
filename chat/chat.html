@@ -213,6 +213,7 @@
     .exchange-button { padding:.1rem .25rem; margin-left:.35rem; vertical-align:middle; }
     .exchange-button[data-copy-state="done"] { color:var(--ok); }
     .exchange-button[data-copy-state="error"] { color:var(--danger); }
+    .exchange-button[aria-pressed="true"] { color:var(--danger); }
     .settings-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; }
     .settings-header strong { font-size:1rem; }
     label { display:block; color:var(--muted); font-size:.8rem; margin:.85rem 0 .3rem; }
@@ -2048,6 +2049,43 @@
 
     // ── Messages ──────────────────────────────
 
+    // Per-message text-to-speech, available when a speech model is configured.
+    let ttsPlayer = null;
+    function stopTts() {
+      if (!ttsPlayer) return;
+      const { context, source } = ttsPlayer;
+      ttsPlayer = null;
+      try { source.onended = null; source.stop(); } catch { /* already stopped */ }
+      void context.close();
+    }
+    async function speakMessage(message, button) {
+      if (ttsPlayer) { stopTts(); button.setAttribute("aria-pressed", "false"); return; }
+      const text = (message.content || "").trim();
+      if (!text || !speech.content) return;
+      button.setAttribute("aria-pressed", "true");
+      try {
+        const response = await fetch("/v1/audio/speech", {
+          method: "POST", headers: headers(),
+          body: JSON.stringify({ model: speech.content, voice: speech.dataset.voice || "default",
+            input: text, response_format: "wav" }),
+        });
+        if (!response.ok) throw new Error("Speech synthesis returned HTTP " + response.status);
+        const context = new AudioContext();
+        const buffer = await context.decodeAudioData(await response.arrayBuffer());
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(context.destination);
+        ttsPlayer = { context, source };
+        source.onended = () => {
+          if (ttsPlayer?.source === source) { stopTts(); button.setAttribute("aria-pressed", "false"); }
+        };
+        source.start();
+      } catch (error) {
+        stopTts();
+        button.setAttribute("aria-pressed", "false");
+        status(error.message);
+      }
+    }
     function messageAction(label, icon) {
       const button = document.createElement("button");
       button.type = "button";
@@ -2189,6 +2227,12 @@
         copy.setAttribute("data-copy-icon", "");
         copy.onclick = () => void copyText(message.content, copy);
         role.append(copy);
+      }
+      if (speech.content && message.content) {
+        const speak = messageAction("Read aloud", '<path d="M2.5 6.5v3H5L8.5 12V4L5 6.5H2.5z"/><path d="M11 5.8a3 3 0 0 1 0 4.4M12.8 4.2a5.4 5.4 0 0 1 0 7.6"/>');
+        speak.setAttribute("aria-pressed", "false");
+        speak.onclick = () => void speakMessage(message, speak);
+        role.append(speak);
       }
       if (trace) role.append(exchangeButton(trace));
       const bubble = document.createElement("div");
