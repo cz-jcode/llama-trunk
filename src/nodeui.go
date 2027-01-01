@@ -26,11 +26,15 @@ const uiSessionCookie = "trunk_ui_sid"
 const uiSessionTTL = 12 * time.Hour
 
 // Root-relative references: an attribute value or JS string starting with a
-// quote (" ' `), or a CSS url(. The trailing [^/] keeps protocol-relative
-// "//" untouched; a bare "(" is deliberately not matched so JS regex
-// literals like replace(/re/) stay intact.
-var uiRootRef = regexp.MustCompile(`(["'` + "`" + `])/([^/])`)
-var uiCSSRef = regexp.MustCompile(`(url\()/([^/])`)
+// single or double quote, or a CSS url(. The next character must be able to
+// start a path, which keeps protocol-relative "//", JS regex literals like
+// replace(/re/) and an attribute value closed right before a self-closing
+// tag ("... />") untouched. Backticks are deliberately not matched: a
+// closing backtick followed by / (a template or regex literal ending in `/g)
+// is far more common than a template literal starting with a bare root path.
+var uiPathStart = `[A-Za-z0-9._~#?%]`
+var uiRootRef = regexp.MustCompile(`(["'])/(` + uiPathStart + `)`)
+var uiCSSRef = regexp.MustCompile(`(url\()/(` + uiPathStart + `)`)
 
 func uiPrefixFor(name string) string { return nodeUIPrefix + name }
 

@@ -9,7 +9,7 @@ import (
 )
 
 func TestRewriteUIRoots(t *testing.T) {
-	in := `<a href="/a.css">x</a><script>fetch('/v1/m');fetch("http://x/y");url(/b.css);href="//cdn/z";x.replace(/re/g,"")</script>`
+	in := `<a href="/a.css">x</a><script>fetch('/v1/m');fetch("http://x/y");url(/b.css);href="//cdn/z";x.replace(/re/g,"")</script><use href="web/sprite.svg#i-chat"/><circle transform="rotate(135 60 60)"/>`
 	out := string(rewriteUIRoots([]byte(in), "/trunk/v1/ui/up"))
 	if !strings.Contains(out, `href="/trunk/v1/ui/up/a.css"`) {
 		t.Error("attr not rewritten:", out)
@@ -28,6 +28,22 @@ func TestRewriteUIRoots(t *testing.T) {
 	}
 	if !strings.Contains(out, `replace(/re/g,"")`) {
 		t.Error("js regex literal rewritten:", out)
+	}
+	tick := string(rewriteUIRoots([]byte("s.replace(/`([^`\\n]+)`/g, \"\"); fetch('/v1/m')"), "/p"))
+	if !strings.Contains(tick, "s.replace(/`([^`\\n]+)`/g, \"\")") {
+		t.Error("backtick regex literal rewritten:", tick)
+	}
+	if !strings.Contains(tick, "fetch('/p/v1/m')") {
+		t.Error("single-quoted string not rewritten:", tick)
+	}
+	if !strings.Contains(out, `<use href="web/sprite.svg#i-chat"/>`) {
+		t.Error("self-closing tag mangled:", out)
+	}
+	if !strings.Contains(out, `transform="rotate(135 60 60)"/>`) {
+		t.Error("self-closing tag mangled:", out)
+	}
+	if strings.Contains(out, "/trunk/v1/ui/up/>") {
+		t.Error("prefix injected into self-closing tag:", out)
 	}
 }
 
