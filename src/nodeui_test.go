@@ -265,3 +265,35 @@ func TestNodeLogsExecStream(t *testing.T) {
 		t.Fatal("exec line never streamed")
 	}
 }
+
+func TestHomeUIFromTopology(t *testing.T) {
+	home := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" || r.Header.Get("Authorization") != "Bearer lk" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		io.WriteString(w, `<script src="/app.js"></script>`)
+	}))
+	defer home.Close()
+	for _, node := range []string{"up", "default"} {
+		cfg, _, _ := baseCfg(t)
+		cfg.Default.Name = "switch"
+		cfg.Default.URL = home.URL
+		cfg.Nodes[0].Name = node
+		ps := newTestProxy(t, cfg)
+		rec := doReq(t, ps, http.MethodGet, "/trunk/v1/topology", "", map[string]string{"Authorization": "Bearer tok"})
+		var topo struct{ HomeUIName string }
+		if err := json.Unmarshal(rec.Body.Bytes(), &topo); err != nil {
+			t.Fatal(err)
+		}
+		if topo.HomeUIName == "" || topo.HomeUIName == node {
+			t.Fatalf("invalid home UI name %q for node %q", topo.HomeUIName, node)
+		}
+		path := nodeUIPrefix + topo.HomeUIName + "/"
+		rec = doReq(t, ps, http.MethodGet, path, "", map[string]string{"Cookie": uiSessionCookie + "=" + mintUISID(t, ps)})
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), path+"app.js") {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+}

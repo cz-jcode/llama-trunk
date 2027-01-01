@@ -442,6 +442,7 @@ func (ps *ProxyServer) handleTopology(w http.ResponseWriter, r *http.Request) {
 	// Home backend: gateway load + memory when reported; otherwise (plain v1,
 	// e.g. a single strata instance) fall back to its catalog models.
 	if ps.cfg.Default != nil {
+		out["homeUIName"] = ps.homeUIName()
 		out["homeExec"] = ps.cfg.Default.Exec.set()
 		if remote, err := ps.ups.Topology(r.Context(), ps.cfg.Default, senderDepth); err == "" {
 			if kind, _ := remote["kind"].(string); kind != "v1" {
