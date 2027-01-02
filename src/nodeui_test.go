@@ -75,6 +75,8 @@ func TestNodeUISessionAndProxy(t *testing.T) {
 		gotCookie = r.Header.Get("Cookie") != ""
 		w.Header().Set("Content-Type", "text/html")
 		w.Header().Set("Set-Cookie", "sess=1; Path=/; HttpOnly")
+		// A node CSP with script hashes would not survive the URL rewrite.
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'sha256-abc'")
 		io.WriteString(w, `<a href="/a.css">x</a>`)
 	}))
 	defer node.Close()
@@ -112,6 +114,9 @@ func TestNodeUISessionAndProxy(t *testing.T) {
 	}
 	if sc := rec.Header().Get("Set-Cookie"); !strings.Contains(sc, "Path=/trunk/v1/ui/up") {
 		t.Error("cookie path not scoped:", sc)
+	}
+	if csp := rec.Header().Get("Content-Security-Policy"); csp != "" {
+		t.Error("node CSP passed through; its script hashes would block the rewritten page:", csp)
 	}
 }
 
