@@ -44,6 +44,10 @@ answer. The browser sends the requested queries directly to the enabled
 providers without the llama-trunk token. Search uses DuckDuckGo Instant Answers
 with a Wikipedia fallback. News uses GDELT and Hacker News.
 
+When web tools are enabled, the chat prepends a briefing to the system prompt:
+it lists the available tools, their parameters, and how to call them, so a
+backend system prompt cannot make the model claim the tools do not exist.
+
 The server enables the page reader by default if you configure at least one
 [client API key](api-keys.md). **Read public web pages** is off in chat settings until you
 enable it. Turning off that checkbox cancels pending reads and hides the tool

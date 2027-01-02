@@ -251,9 +251,18 @@ func newUIProxyRequest(r *http.Request, up *UpstreamConfig, nodePath string, sen
 
 // copyUIResponse relays a node response, scoping root-relative Location and
 // the node's session cookie to the proxy prefix.
+//
+// The node's Content-Security-Policy is dropped: it is written for the node's
+// own origin, and the root-relative URL rewrite changes inline scripts and
+// hashed assets, so its sha256 script hashes no longer match and the browser
+// would block every script (a blank page). The proxied UI is the user's own
+// node infrastructure and shares the trunk origin either way; the trunk keeps
+// its own CSP for its own chat UI.
 func copyUIResponse(w http.ResponseWriter, resp *http.Response, prefix string) {
 	for name, values := range resp.Header {
-		if isHopByHop(name) || isBackendCORSHeader(name) {
+		if isHopByHop(name) || isBackendCORSHeader(name) ||
+			strings.EqualFold(name, "Content-Security-Policy") ||
+			strings.EqualFold(name, "Content-Security-Policy-Report-Only") {
 			continue
 		}
 		switch {
